@@ -1,0 +1,9 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Allow read/write from the app (tighten per auth needs later)
+    match /{document=**} {
+      allow read, write: if true;
+    }
+  }
+}

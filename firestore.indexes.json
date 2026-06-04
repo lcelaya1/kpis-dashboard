@@ -1,0 +1,21 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "kpi_snapshots",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "company_id", "order": "ASCENDING" },
+        { "fieldPath": "snapshot_label", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "manual_kpi_entries",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "company_id", "order": "ASCENDING" },
+        { "fieldPath": "entry_date", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

@@ -1,0 +1,64 @@
+const TOKEN = import.meta.env.VITE_AIRTABLE_TOKEN
+const BASE  = import.meta.env.VITE_AIRTABLE_BASE_ID
+const TABLE = import.meta.env.VITE_AIRTABLE_TABLE_ID
+
+const STATUS_FIELD  = '👁️‍🗨️ IN 25/26...'
+const COMPANY_FIELD = 'NOMBRE TC'
+const ACTIVE_YEAR   = '3º'
+
+async function fetchPage(offset) {
+  const fields = ['FULL NAME LEINNER', 'Nombre LEINNER', 'NOMBRE TC', 'Email TL/', STATUS_FIELD]
+  const params = fields.map(f => `fields[]=${encodeURIComponent(f)}`).join('&')
+    + '&pageSize=100'
+    + (offset ? `&offset=${encodeURIComponent(offset)}` : '')
+  const res = await fetch(`https://api.airtable.com/v0/${BASE}/${TABLE}?${params}`, {
+    headers: { Authorization: `Bearer ${TOKEN}` },
+  })
+  if (!res.ok) throw new Error(`Airtable error ${res.status}`)
+  return res.json()
+}
+
+// Strip leading emoji/symbols from company name, e.g. "🟥 GINKKO" → "GINKKO"
+export function cleanCompanyName(raw) {
+  return raw.replace(/^[\p{Emoji}\s]+/u, '').trim()
+}
+
+export async function fetchAllLeiners() {
+  const records = []
+  let offset
+  do {
+    const page = await fetchPage(offset)
+    records.push(...page.records)
+    offset = page.offset
+  } while (offset)
+
+  return records
+    .filter(r => {
+      const status = r.fields[STATUS_FIELD]
+      return Array.isArray(status) ? status[0] === ACTIVE_YEAR : status === ACTIVE_YEAR
+    })
+    .map(r => {
+      const f = r.fields
+      const tcRaw = Array.isArray(f[COMPANY_FIELD]) ? f[COMPANY_FIELD][0] : (f[COMPANY_FIELD] || '')
+      return {
+        id: r.id,
+        fullName: f['FULL NAME LEINNER'] || '',
+        firstName: f['Nombre LEINNER'] || '',
+        company: cleanCompanyName(tcRaw),
+        companyRaw: tcRaw,
+        email: f['Email TL/'] || '',
+        isBaja: false, // all 3º are active by definition
+      }
+    })
+    .filter(l => l.fullName)
+}
+
+// Returns unique company names (clean) from the 3º LEINNers
+export async function fetchAirtableCompanies() {
+  const leiners = await fetchAllLeiners()
+  const seen = new Set()
+  return leiners
+    .filter(l => { if (seen.has(l.company)) return false; seen.add(l.company); return true })
+    .map(l => ({ name: l.company, raw: l.companyRaw }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
