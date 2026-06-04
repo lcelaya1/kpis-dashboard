@@ -964,50 +964,42 @@ function norm(s) {
   return (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim()
 }
 
-function autoMatch(airtableName, _firstName, sheetNames) {
+function autoMatch(airtableName, firstName, sheetNames, usedNames = new Set()) {
   if (!sheetNames?.length) return ''
+
   const nFull = norm(airtableName)
   const aParts = nFull.split(/\s+/)
-  const aSurname = aParts.length > 1 ? aParts[aParts.length - 1] : null
-  const aFirst = aParts[0]
+  const aSurname = aParts.length > 1 ? aParts[aParts.length - 1] : ''
+  const aFirst = norm(firstName) || aParts[0] || ''
+  const available = sheetNames.filter(name => !usedNames.has(name))
+  if (!available.length) return ''
 
-  // 1. Exact full name
-  const m1 = sheetNames.find(s => norm(s) === nFull)
-  if (m1) return m1
-
-  // 2. Surname match (prioritized) — only when airtable name has a surname
-  if (aSurname) {
-    const m2 = sheetNames.find(s => {
-      const ns = norm(s)
+  const scored = available
+    .map(name => {
+      const ns = norm(name)
       const sParts = ns.split(/\s+/)
-      const sSurname = sParts.length > 1 ? sParts[sParts.length - 1] : null
-      // Both have surnames and they match
-      if (sSurname && (sSurname === aSurname || sSurname.startsWith(aSurname) || aSurname.startsWith(sSurname))) return true
-      // Sheet name is single word equal to the surname
-      if (sParts.length === 1 && sParts[0] === aSurname) return true
-      return false
+      const sFirst = sParts[0] || ''
+      const sSurname = sParts.length > 1 ? sParts[sParts.length - 1] : ''
+      const singleWord = sParts.length === 1
+
+      let score = -1
+      if (ns === nFull) score = 100
+      else if (singleWord && ns === aFirst) score = 95
+      else if (sFirst === aFirst) score = 90
+      else if (singleWord && (ns.startsWith(aFirst) || aFirst.startsWith(ns))) score = 80
+      else if (aSurname && sSurname && (sSurname === aSurname || sSurname.startsWith(aSurname) || aSurname.startsWith(sSurname))) score = 60
+      else if (aSurname && singleWord && ns === aSurname) score = 40
+
+      return { name, score, singleWord }
     })
-    if (m2) return m2
-  }
-
-  // 3. First-name-only match — only when the sheet entry is a single word (no surname to conflict)
-  const m3 = sheetNames.find(s => {
-    const ns = norm(s)
-    const singleWord = !ns.includes(' ')
-    return singleWord && (ns === aFirst || ns.startsWith(aFirst) || aFirst.startsWith(ns))
-  })
-  if (m3) return m3
-
-  // 4. First name match — only when the airtable name itself has no surname (single word)
-  if (!aSurname) {
-    const m4 = sheetNames.find(s => {
-      const sFirst = norm(s).split(/\s+/)[0]
-      return sFirst === aFirst || sFirst.startsWith(aFirst) || aFirst.startsWith(sFirst)
+    .filter(candidate => candidate.score >= 0)
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score
+      if (a.singleWord !== b.singleWord) return a.singleWord ? -1 : 1
+      return a.name.localeCompare(b.name)
     })
-    return m4 || ''
-  }
 
-  return ''
+  return scored[0]?.name || ''
 }
 
 function LanersTab() {
@@ -1086,13 +1078,23 @@ function LanersTab() {
         const names = namesByIdx[i] || []
         const savedSheet = savedBySheet[key] || {}
         const sheetMap = {}
-        atRecords
-          .filter(l => l.company.toLowerCase() === company.name.toLowerCase())
-          .forEach(l => {
-            sheetMap[l.fullName] = savedSheet[l.fullName] !== undefined
-              ? savedSheet[l.fullName]
-              : (l.isBaja ? '' : autoMatch(l.fullName, l.firstName, names))
-          })
+        const companyRecords = atRecords.filter(l => l.company.toLowerCase() === company.name.toLowerCase())
+        const usedNames = new Set()
+
+        companyRecords.forEach(l => {
+          const savedValue = savedSheet[l.fullName]
+          sheetMap[l.fullName] = savedValue !== undefined ? savedValue : ''
+          if (savedValue) usedNames.add(savedValue)
+        })
+
+        companyRecords.forEach(l => {
+          if (l.isBaja || sheetMap[l.fullName]) return
+          const match = autoMatch(l.fullName, l.firstName, names, usedNames)
+          if (match) {
+            sheetMap[l.fullName] = match
+            usedNames.add(match)
+          }
+        })
         initial[key] = sheetMap
       })
       setNameMap(initial)
@@ -1119,6 +1121,32 @@ function LanersTab() {
     setNameMap(m => ({ ...m, [currentSheetKey]: { ...(m[currentSheetKey] || {}), [fullName]: val } }))
   }
 
+  function getAvailableOptions(fullName) {
+    const currentValue = currentSheetMap[fullName] || ''
+    const usedByOthers = new Set(
+      Object.entries(currentSheetMap)
+        .filter(([otherFullName, mapped]) => otherFullName !== fullName && mapped)
+        .map(([, mapped]) => mapped)
+    )
+    return sheetNames.filter(name => name === currentValue || !usedByOthers.has(name))
+  }
+
+  function buildAutoMap(baseMap = {}, overwrite = false) {
+    const nextMap = overwrite ? {} : { ...baseMap }
+    const usedNames = new Set(Object.values(nextMap).filter(Boolean))
+
+    active.forEach(l => {
+      if (!overwrite && nextMap[l.fullName]) return
+      const match = autoMatch(l.fullName, l.firstName, sheetNames, usedNames)
+      if (match) {
+        nextMap[l.fullName] = match
+        usedNames.add(match)
+      }
+    })
+
+    return nextMap
+  }
+
   function computeExclusions(map) {
     const allMapped = new Set(Object.values(map).flatMap(m => Object.values(m).filter(Boolean)))
     const allNames = Object.values(sheetNamesByIndex).flat()
@@ -1139,11 +1167,7 @@ function LanersTab() {
   }
 
   async function runAutoVincular(overwrite = false) {
-    const sheetMap = overwrite ? {} : { ...(nameMap[currentSheetKey] || {}) }
-    active.forEach(l => {
-      const match = autoMatch(l.fullName, l.firstName, sheetNames)
-      if (match) sheetMap[l.fullName] = match
-    })
+    const sheetMap = buildAutoMap(nameMap[currentSheetKey] || {}, overwrite)
     const newMap = { ...nameMap, [currentSheetKey]: sheetMap }
     setNameMap(newMap)
     setHasAutoVinculado(true)
@@ -1247,7 +1271,7 @@ function LanersTab() {
                         <td className="px-4 py-2.5">
                           <Sel value={currentSheetMap[l.fullName] || ''} onChange={e => setMap(l.fullName, e.target.value)}>
                             <option value="">Sin vincular</option>
-                            {sheetNames.map(n => <option key={n} value={n}>{n}</option>)}
+                            {getAvailableOptions(l.fullName).map(n => <option key={n} value={n}>{n}</option>)}
                           </Sel>
                         </td>
                       </tr>
@@ -1318,7 +1342,7 @@ function LanersTab() {
                       <td className="px-4 py-2.5">
                         <Sel value={currentSheetMap[l.fullName] || ''} onChange={e => setMap(l.fullName, e.target.value)}>
                           <option value="">Sin vincular</option>
-                          {sheetNames.map(n => <option key={n} value={n}>{n}</option>)}
+                          {getAvailableOptions(l.fullName).map(n => <option key={n} value={n}>{n}</option>)}
                         </Sel>
                       </td>
                     </tr>

@@ -43,6 +43,15 @@ export function parseSpanishNumber(str) {
   return parseFloat(str.replace(/[€\s]/g, '').replace(/\./g, '').replace(',', '.')) || 0
 }
 
+function normName(str) {
+  return (str || '')
+    .toString()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .trim()
+}
+
 export function colToIndex(col) {
   const upper = col.toUpperCase()
   let result = 0
@@ -377,15 +386,86 @@ function applyExclusions(result, excludedLaners, monetaryExcludedLaners = []) {
   return { company, laners: activeLaners }
 }
 
+function applyLanerNameMap(result, lanerNameMap) {
+  if (!result?.laners?.length || !lanerNameMap) return result
+
+  const sheetMaps = Object.values(lanerNameMap).filter(v => v && typeof v === 'object')
+  const isLegacyFlatMap = !sheetMaps.length && Object.values(lanerNameMap).some(v => typeof v === 'string')
+  const mapsToRead = isLegacyFlatMap ? [lanerNameMap] : sheetMaps
+
+  const inverseMap = new Map()
+  mapsToRead.forEach(map => {
+    Object.entries(map).forEach(([airtableName, sheetName]) => {
+      const normalizedSheetName = normName(sheetName)
+      if (normalizedSheetName && !inverseMap.has(normalizedSheetName)) {
+        inverseMap.set(normalizedSheetName, airtableName)
+      }
+    })
+  })
+
+  if (!inverseMap.size) return result
+
+  const mergedLaners = new Map()
+  let mappedCount = 0
+
+  result.laners.forEach(laner => {
+    const airtableName = inverseMap.get(normName(laner.name))
+    if (!airtableName) return
+    mappedCount += 1
+
+    const existing = mergedLaners.get(airtableName) || {
+      facturacion: { value: 0 },
+      beneficio: { value: 0 },
+      lps: { value: 0 },
+      bps: { value: 0 },
+      obvs: { value: 0 },
+    }
+
+    mergedLaners.set(airtableName, {
+      facturacion: { value: existing.facturacion.value + (laner.facturacion?.value || 0) },
+      beneficio: { value: existing.beneficio.value + (laner.beneficio?.value || 0) },
+      lps: { value: existing.lps.value + (laner.lps?.value || 0) },
+      bps: { value: existing.bps.value + (laner.bps?.value || 0) },
+      obvs: { value: existing.obvs.value + (laner.obvs?.value || 0) },
+    })
+  })
+
+  if (!mappedCount) return result
+
+  const laners = Array.from(mergedLaners.entries()).map(([name, kpis]) => ({
+    name,
+    ...applyIndividualTargets(kpis),
+  }))
+
+  const company = {
+    facturacion: withTarget({ value: laners.reduce((sum, l) => sum + (l.facturacion?.value || 0), 0) }, 'facturacion', laners.length),
+    beneficio: withTarget({ value: laners.reduce((sum, l) => sum + (l.beneficio?.value || 0), 0) }, 'beneficio', laners.length),
+    lps: withTarget({ value: laners.reduce((sum, l) => sum + (l.lps?.value || 0), 0) }, 'lps', laners.length),
+    bps: withTarget({ value: laners.reduce((sum, l) => sum + (l.bps?.value || 0), 0) }, 'bps', laners.length),
+    obvs: withTarget({ value: laners.reduce((sum, l) => sum + (l.obvs?.value || 0), 0) }, 'obvs', laners.length),
+  }
+
+  return { company, laners }
+}
+
 export async function fetchCompanyLiveData(company) {
   const excluded = company.excluded_laners || []
   const monetaryExcluded = company.monetary_excluded_laners || []
   if (company.sheets_config?.length > 0) {
-    return applyExclusions(await parseMappedSheets(company.sheets_config), excluded, monetaryExcluded)
+    return applyLanerNameMap(
+      applyExclusions(await parseMappedSheets(company.sheets_config), excluded, monetaryExcluded),
+      company.laner_name_map
+    )
   } else if (company.data_mode === 'auto' && company.spreadsheet_id) {
-    return applyExclusions(await parseGeneralSheet(company.spreadsheet_id), excluded, monetaryExcluded)
+    return applyLanerNameMap(
+      applyExclusions(await parseGeneralSheet(company.spreadsheet_id), excluded, monetaryExcluded),
+      company.laner_name_map
+    )
   } else if (company.data_mode === 'mapping') {
-    return applyExclusions(await parseMappedSheet(company.spreadsheet_id, company.sheet_config), excluded, monetaryExcluded)
+    return applyLanerNameMap(
+      applyExclusions(await parseMappedSheet(company.spreadsheet_id, company.sheet_config), excluded, monetaryExcluded),
+      company.laner_name_map
+    )
   } else {
     const entries = await getManualEntries(company.id)
     if (!entries || entries.length === 0) return null
