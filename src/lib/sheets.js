@@ -118,8 +118,13 @@ export async function parseMappedSheets(sheetsConfig) {
     )
     // first_data_row is min of all assigned KPI rows (set by cell picker)
     const startRow = Math.max(0, (cfg.name_row || cfg.first_data_row || 2) - 1)
+    // Use last_data_row only when it's a real range (drag, not just a click on one cell)
+    const firstRow = cfg.name_row || cfg.first_data_row || 2
+    const endRow = (cfg.last_data_row && cfg.last_data_row > firstRow)
+      ? cfg.last_data_row - 1
+      : rows.length - 1
 
-    for (let i = startRow; i < rows.length; i++) {
+    for (let i = startRow; i <= Math.min(endRow, rows.length - 1); i++) {
       const row = rows[i]
       if (!row || row.length <= nameIdx) continue
       const name = (row[nameIdx] || '').toString().trim()
