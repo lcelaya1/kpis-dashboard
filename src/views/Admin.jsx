@@ -1034,7 +1034,7 @@ function LanersTab() {
   const [bajasMonetaryOn, setBajasMonetaryOn] = useState(new Set())      // airtable baja fullNames whose money counts
 
   const company = companies.find(c => c.id === selectedCompanyId)
-  const sheetsConfig = company?.sheets_config || []
+  const sheetsConfig = (company?.sheets_config || []).filter(s => !s.is_company_total)
   const hasMultipleSheets = sheetsConfig.length > 1
 
   // Names for the currently selected sheet tab
