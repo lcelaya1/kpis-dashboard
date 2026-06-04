@@ -47,13 +47,15 @@ export async function updateExcludedLaners(companyId, excludedNames) {
   })
 }
 
-export async function updateLanerConfig(companyId, { excludedLaners, monetaryExcludedLaners, nameMap }) {
-  await updateDoc(doc(db, 'companies', companyId), {
+export async function updateLanerConfig(companyId, { excludedLaners, monetaryExcludedLaners, nameMap, autoVinculado }) {
+  const patch = {
     excluded_laners: excludedLaners,
     monetary_excluded_laners: monetaryExcludedLaners,
     laner_name_map: nameMap,
     updated_at: serverTimestamp(),
-  })
+  }
+  if (autoVinculado !== undefined) patch.auto_vinculado = autoVinculado
+  await updateDoc(doc(db, 'companies', companyId), patch)
 }
 
 // ─── Laners ──────────────────────────────────────────────────────────────────

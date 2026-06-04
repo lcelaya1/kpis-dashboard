@@ -3,10 +3,11 @@ import { Lock, Trash2, Save, TestTube, Camera, ChevronDown, RefreshCw, UserX, Us
 import { db } from '../lib/firebase'
 import { collection, getDocs, query, where } from 'firebase/firestore'
 import { deleteSnapshotSchedule, getCompanies, saveCompany, getLaners, addLaner, deactivateLaner, getAllAudits, saveSnapshotSchedule, upsertAudit, upsertSnapshot, getSnapshot, setSnapshotLocked, addManualEntries, updateExcludedLaners, updateLanerConfig } from '../lib/db'
-import { fetchAllLeiners } from '../lib/airtable'
+import { fetchAllLeiners, fetchAllLeinersWithBajas } from '../lib/airtable'
+import { getSheets } from '../lib/sheets'
 import { useCompanies } from '../hooks/useCompanies'
 import { useSnapshotSchedules } from '../hooks/useSnapshotSchedules'
-import { getSheetNames, getSheetRange, fetchCompanyLiveData } from '../lib/sheets'
+import { getSheetNames, getSheetRange, fetchCompanyLiveData, colToIndex } from '../lib/sheets'
 import { ACTIVE_COHORT_YEAR, AUDIT_TYPES, AUDIT_LABELS, KPI_KEYS, KPI_LABELS, SEED_COMPANIES } from '../lib/constants'
 
 const ADMIN_PASSWORD = import.meta.env.VITE_ADMIN_PASSWORD || 'leinn2024'
@@ -186,13 +187,21 @@ function SnapshotBtn({ company, snapshotLabel }) {
   if (!snap) {
     const scheduledAt = null
     const isPastDue = scheduledAt ? scheduledAt.getTime() <= Date.now() : false
-    const hasDashboard = Boolean(company?.spreadsheet_id)
+    const hasDashboard = Boolean(company?.spreadsheet_id) || Boolean(company?.sheets_config?.length)
+    // Check if all 5 KPI columns are mapped across all sheets (only relevant for sheets_config mode)
+    const KPI_COL_KEYS = ['facturacion_col', 'beneficio_col', 'lps_col', 'bps_col', 'obvs_col']
+    let missingKpis = false
+    if (company?.sheets_config?.length) {
+      const covered = new Set()
+      for (const sheet of company.sheets_config) {
+        for (const k of KPI_COL_KEYS) { if (sheet[k]) covered.add(k) }
+      }
+      missingKpis = KPI_COL_KEYS.some(k => !covered.has(k))
+    }
     const style = hasDashboard
-      ? (isPastDue
-        ? { background: '#FEE2E2', border: '1px solid #FECACA', color: '#991B1B' }
-        : { background: '#FEF3C7', border: '1px solid #FDE68A', color: '#92400E' })
+      ? { background: '#FEF3C7', border: '1px solid #FDE68A', color: '#92400E' }
       : { background: '#FEE2E2', border: '1px solid #FECACA', color: '#991B1B' }
-    const label = hasDashboard ? 'Snapshot pendiente' : 'Dashboard no vinculado'
+    const label = !hasDashboard ? 'Dashboard no vinculado' : missingKpis ? 'Faltan KPIs por vincular' : 'Snapshot pendiente'
 
     return (
       <button onClick={e => { e.stopPropagation(); capture() }} disabled={capturing}
@@ -477,38 +486,394 @@ function SnapshotSchedulesTab() {
 }
 
 // ─── Companies Tab ────────────────────────────────────────────────────────────
+// ─── Sheet Entry (visual column mapper) ──────────────────────────────────────
+const KPI_COLS = [
+  { key: 'name_col',        rowKey: 'name_row',        label: 'Nombres',          required: true,  color: '#DBEAFE', text: '#1D4ED8' },
+  { key: 'facturacion_col', rowKey: 'facturacion_row', label: 'Facturación',      required: false, color: '#DCFCE7', text: '#16A34A' },
+  { key: 'beneficio_col',   rowKey: 'beneficio_row',   label: 'Beneficio/Margen', required: false, color: '#CCFBF1', text: '#0F766E' },
+  { key: 'lps_col',         rowKey: 'lps_row',         label: 'LPs',              required: false, color: '#FEF3C7', text: '#92400E' },
+  { key: 'bps_col',         rowKey: 'bps_row',         label: 'BPs',              required: false, color: '#FED7AA', text: '#9A3412' },
+  { key: 'obvs_col',        rowKey: 'obvs_row',        label: 'OBVs',             required: false, color: '#F3E8FF', text: '#6B21A8' },
+]
+
+function extractSheetId(input) {
+  const m = (input || '').match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/)
+  return m ? m[1] : input.trim()
+}
+
+function colIndexToLetter(idx) {
+  let result = ''
+  let i = idx
+  while (i >= 0) {
+    result = String.fromCharCode(65 + (i % 26)) + result
+    i = Math.floor(i / 26) - 1
+  }
+  return result
+}
+
+function InteractiveSheetTable({ spreadsheetId, sheetName, entry, onChange }) {
+  const [rows, setRows] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [activeKpi, setActiveKpi] = useState(null) // which KPI is armed for painting
+  const [drag, setDrag] = useState(null)           // { col, startRow, endRow, active }
+
+  useEffect(() => {
+    if (!spreadsheetId || !sheetName) return
+    setLoading(true)
+    getSheetRange(spreadsheetId, sheetName)
+      .then(r => { setRows(r); setLoading(false) })
+      .catch(() => setLoading(false))
+  }, [spreadsheetId, sheetName])
+
+  useEffect(() => {
+    function onMouseUp() {
+      setDrag(prev => {
+        if (!prev?.active) return prev
+        return { ...prev, active: false }
+      })
+    }
+    document.addEventListener('mouseup', onMouseUp)
+    return () => document.removeEventListener('mouseup', onMouseUp)
+  }, [])
+
+  if (loading) return <p className="text-xs py-4 text-center" style={{ color: 'var(--text-muted)' }}>Cargando hoja...</p>
+  if (!rows.length) return null
+
+  const numCols = Math.max(...rows.map(r => r.length), 0)
+  const cols = Array.from({ length: numCols }, (_, i) => colIndexToLetter(i))
+
+  // colLetter → { kpiKey, startRow, endRow }
+  const colAssigned = {}
+  for (const { key, rowKey } of KPI_COLS) {
+    if (entry[key]) {
+      colAssigned[entry[key]] = {
+        kpiKey: key,
+        startRow: entry[rowKey] || entry.first_data_row || 1,
+        endRow: entry.last_data_row || 9999,
+      }
+    }
+  }
+
+  const activeKpiDef = activeKpi ? KPI_COLS.find(k => k.key === activeKpi) : null
+  const dragCol = drag?.col
+  const dragMin = drag ? Math.min(drag.startRow, drag.endRow) : null
+  const dragMax = drag ? Math.max(drag.startRow, drag.endRow) : null
+
+  function handleMouseDown(e, letter, rowNum) {
+    if (!activeKpi) return
+    e.preventDefault()
+    setDrag({ col: letter, startRow: rowNum, endRow: rowNum, active: true })
+  }
+
+  function handleMouseEnter(letter, rowNum) {
+    setDrag(prev => {
+      if (!prev?.active || prev.col !== letter) return prev
+      return { ...prev, endRow: rowNum }
+    })
+  }
+
+  function handleMouseUp(letter, rowNum) {
+    if (!activeKpi || !drag) return
+    const startRow = Math.min(drag.startRow, drag.endRow)
+    const endRow = Math.max(drag.startRow, drag.endRow)
+    const updates = {}
+    for (const { key, rowKey } of KPI_COLS) {
+      if (entry[key] === drag.col && key !== activeKpi) { updates[key] = ''; updates[rowKey] = null }
+    }
+    const kpiDef = KPI_COLS.find(k => k.key === activeKpi)
+    updates[activeKpi] = drag.col
+    updates[kpiDef.rowKey] = startRow
+    updates.first_data_row = startRow
+    updates.last_data_row = endRow
+    onChange({ ...entry, ...updates })
+    setDrag(null)
+  }
+
+  function clearCol(letter) {
+    const updates = {}
+    for (const { key, rowKey } of KPI_COLS) {
+      if (entry[key] === letter) { updates[key] = ''; updates[rowKey] = null }
+    }
+    onChange({ ...entry, ...updates })
+  }
+
+  return (
+    <div className="space-y-2">
+      {/* Step 1 — KPI tool selector */}
+      <div className="space-y-1">
+        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+          {activeKpi ? `"${activeKpiDef.label}" seleccionado — arrastra las celdas en la hoja` : '1. Elige qué quieres marcar · 2. Arrastra las celdas en la hoja'}
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {KPI_COLS.map(k => {
+            const col = entry[k.key]
+            const row = entry[k.rowKey]
+            const ref = col && row ? `${col}${row}` : null
+            const isActive = activeKpi === k.key
+            return (
+              <button key={k.key}
+                onClick={() => setActiveKpi(isActive ? null : k.key)}
+                className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg transition-all"
+                style={isActive
+                  ? { background: k.color, color: k.text, border: `2px solid ${k.text}`, fontWeight: 600 }
+                  : { background: ref ? k.color + '55' : 'var(--surface-raised)', color: ref ? k.text : 'var(--text-muted)', border: `1px solid ${ref ? k.text + '44' : 'var(--border)'}` }}>
+                <span className="w-2 h-2 rounded-full" style={{ background: k.color, border: `1px solid ${k.text}` }} />
+                {k.label}{k.required ? ' *' : ''}
+                {ref && <span className="font-mono text-xs opacity-70">{ref}</span>}
+                {ref && (
+                  <span onClick={e => { e.stopPropagation(); clearCol(col) }} className="opacity-50 hover:opacity-100 ml-0.5">✕</span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* Step 2 — Interactive sheet table */}
+      <div className="rounded-lg overflow-auto"
+        style={{ border: `2px solid ${activeKpiDef ? activeKpiDef.text : 'var(--border)'}`, maxHeight: '520px', userSelect: 'none', transition: 'border-color 0.15s' }}>
+        <table className="text-xs" style={{ borderCollapse: 'collapse', minWidth: '100%' }}>
+          <thead style={{ position: 'sticky', top: 0, zIndex: 10 }}>
+            <tr>
+              <th className="px-2 py-1.5" style={{ background: 'var(--surface-raised)', border: '1px solid var(--border)', color: 'var(--text-muted)', minWidth: 28 }}>#</th>
+              {cols.map(letter => {
+                const assigned = colAssigned[letter]
+                const kpi = assigned ? KPI_COLS.find(k => k.key === assigned.kpiKey) : null
+                return (
+                  <th key={letter} className="px-2 py-1.5 font-mono font-semibold text-center"
+                    style={{ border: '1px solid var(--border)', minWidth: 40, ...(kpi ? { background: kpi.color, color: kpi.text } : { background: 'var(--surface-raised)', color: 'var(--text-secondary)' }) }}>
+                    {letter}
+                    {kpi && <div className="text-xs font-normal leading-tight">{kpi.label}</div>}
+                  </th>
+                )
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, ri) => {
+              const rowNum = ri + 1
+              return (
+                <tr key={ri} style={{ background: ri % 2 === 0 ? 'var(--surface)' : 'var(--surface-raised)' }}>
+                  <td className="px-2 py-1 text-center font-mono"
+                    style={{ border: '1px solid var(--border-subtle)', color: 'var(--text-muted)', fontSize: 10 }}>
+                    {rowNum}
+                  </td>
+                  {cols.map((letter, ci) => {
+                    const cellValue = row[ci] || ''
+                    const assigned = colAssigned[letter]
+                    const kpi = assigned ? KPI_COLS.find(k => k.key === assigned.kpiKey) : null
+                    const inAssignedRange = kpi && rowNum >= assigned.startRow && rowNum <= assigned.endRow
+                    const isRangeStart = kpi && rowNum === assigned.startRow
+                    const inDrag = drag?.active && letter === dragCol && rowNum >= dragMin && rowNum <= dragMax
+
+                    let cellStyle = {
+                      border: '1px solid var(--border-subtle)',
+                      cursor: activeKpi ? 'crosshair' : 'default',
+                      color: 'var(--text)',
+                    }
+                    if (inDrag && activeKpiDef) {
+                      cellStyle = { ...cellStyle, background: activeKpiDef.color, color: activeKpiDef.text, outline: `2px solid ${activeKpiDef.text}`, outlineOffset: -2 }
+                    } else if (isRangeStart) {
+                      cellStyle = { ...cellStyle, background: kpi.color, color: kpi.text, outline: `2px solid ${kpi.text}`, outlineOffset: -2 }
+                    } else if (inAssignedRange) {
+                      cellStyle = { ...cellStyle, background: kpi.color + '66', color: kpi.text }
+                    }
+
+                    return (
+                      <td key={ci} style={cellStyle}
+                        onMouseDown={e => handleMouseDown(e, letter, rowNum)}
+                        onMouseEnter={() => handleMouseEnter(letter, rowNum)}
+                        onMouseUp={() => handleMouseUp(letter, rowNum)}>
+                        <div className="px-2 py-1 max-w-32 truncate" style={{ minHeight: 24 }}>{cellValue}</div>
+                      </td>
+                    )
+                  })}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+const KPI_COLS_NO_NAME = KPI_COLS.filter(k => k.key !== 'name_col')
+
+function SheetEntry({ entry, onChange, onRemove, index }) {
+  const isConfigured = Boolean(entry.spreadsheet_id && entry.sheet_name && entry.name_col)
+  const [expanded, setExpanded] = useState(!isConfigured)
+  const [sheets, setSheets] = useState([])
+  const [loadingSheets, setLoadingSheets] = useState(false)
+
+  const sid = entry.spreadsheet_id
+
+  useEffect(() => {
+    if (!sid) { setSheets([]); return }
+    setLoadingSheets(true)
+    getSheets(sid)
+      .then(s => { setSheets(s); setLoadingSheets(false) })
+      .catch(() => { setSheets([]); setLoadingSheets(false) })
+  }, [sid])
+
+  function upd(patch) { onChange({ ...entry, ...patch }) }
+
+  // Collapsed summary row
+  if (!expanded) {
+    const mappedKpis = KPI_COLS_NO_NAME.filter(k => entry[k.key])
+    return (
+      <div className="rounded-xl px-4 py-3 flex items-center justify-between gap-3"
+        style={{ border: '1px solid var(--border)', background: 'var(--surface-raised)', cursor: 'pointer' }}
+        onClick={() => setExpanded(true)}>
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)', flexShrink: 0 }}>
+            {entry.sheet_name || `Hoja ${index + 1}`}
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {mappedKpis.length > 0 ? mappedKpis.map(k => (
+              <span key={k.key} className="text-xs px-2 py-0.5 rounded-full font-mono"
+                style={{ background: k.color, color: k.text, border: `1px solid ${k.text}44` }}>
+                {k.label} {entry[k.key]}{entry[k.rowKey] || ''}
+              </span>
+            )) : (
+              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Sin KPIs vinculados</span>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {onRemove && (
+            <button onClick={e => { e.stopPropagation(); onRemove() }} className="hover:opacity-60" style={{ color: 'var(--text-muted)' }}>
+              <Trash2 size={13} />
+            </button>
+          )}
+          <ChevronDown size={13} style={{ color: 'var(--text-muted)' }} />
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="rounded-xl p-4 space-y-4" style={{ border: '1px solid var(--border)', background: 'var(--surface-raised)' }}>
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <button className="text-xs font-semibold uppercase tracking-wide flex items-center gap-1.5"
+          style={{ color: 'var(--text-secondary)' }}
+          onClick={() => isConfigured && setExpanded(false)}>
+          {entry.sheet_name || `Hoja ${index + 1}`}
+          {isConfigured && <ChevronDown size={11} style={{ transform: 'rotate(180deg)' }} />}
+        </button>
+        {onRemove && (
+          <button onClick={onRemove} className="hover:opacity-60" style={{ color: 'var(--text-muted)' }}>
+            <Trash2 size={13} />
+          </button>
+        )}
+      </div>
+
+      {/* URL */}
+      <div>
+        <label className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>URL de Google Sheets</label>
+        <Input
+          value={entry._rawUrl || entry.spreadsheet_id || ''}
+          onChange={e => {
+            const raw = e.target.value
+            const id = extractSheetId(raw)
+            upd({ _rawUrl: raw, spreadsheet_id: id || '' })
+          }}
+          placeholder="https://docs.google.com/spreadsheets/d/..."
+        />
+      </div>
+
+      {/* Tab selector */}
+      {sid && (
+        <div>
+          <label className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>
+            Pestaña {loadingSheets ? '(cargando...)' : ''}
+          </label>
+          <Sel value={entry.sheet_name || ''} onChange={e => upd({ sheet_name: e.target.value })}>
+            <option value="">Seleccionar pestaña...</option>
+            {sheets.map(s => <option key={s.id} value={s.title}>{s.title}</option>)}
+          </Sel>
+        </div>
+      )}
+
+      {/* Interactive sheet table with KPI tool selector */}
+      {sid && entry.sheet_name && (
+        <InteractiveSheetTable
+          spreadsheetId={sid}
+          sheetName={entry.sheet_name}
+          entry={entry}
+          onChange={upd}
+        />
+      )}
+    </div>
+  )
+}
+
+// ─── Companies Tab ────────────────────────────────────────────────────────────
 function CompaniesTab() {
   const { companies, reload } = useCompanies()
   const { snapshotTabs, scheduleMap } = useSnapshotSchedules()
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState({})
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState(null)
 
   function startEdit(c) {
     setEditing(c.id)
-    setForm({ name: c.name, lab: c.lab, spreadsheet_id: c.spreadsheet_id || '' })
-  }
-
-  function extractSheetId(input) {
-    const m = input.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/)
-    return m ? m[1] : input.trim()
+    setForm({
+      name: c.name,
+      lab: c.lab,
+      sheets_config: c.sheets_config || [],
+    })
   }
 
   async function save() {
     setSaving(true)
-    const currentCompany = companies.find(c => c.id === editing)
-    const defaultCompany = SEED_COMPANIES.find(c => c.name.toLowerCase() === form.name.toLowerCase())
-    const payload = {
-      name: form.name,
-      lab: form.lab,
-      spreadsheet_id: form.spreadsheet_id ? extractSheetId(form.spreadsheet_id) : null,
-      data_mode: currentCompany?.data_mode || defaultCompany?.data_mode || 'auto',
-      sheet_config: currentCompany?.sheet_config || defaultCompany?.sheet_config || null,
-      color: currentCompany?.color || defaultCompany?.color || null,
-      active: currentCompany?.active ?? true,
+    setSaveError(null)
+    try {
+      const currentCompany = companies.find(c => c.id === editing)
+      const configuredSheets = (form.sheets_config || []).filter(s => s.spreadsheet_id && s.sheet_name)
+      const validSheets = configuredSheets.filter(s => s.name_col)
+
+      if (configuredSheets.length > 0 && validSheets.length === 0) {
+        setSaveError('Asigna la columna "Nombres *" en cada hoja antes de guardar.')
+        setSaving(false)
+        return
+      }
+
+      let payload = {
+        name: form.name,
+        lab: form.lab,
+        color: currentCompany?.color || null,
+        active: currentCompany?.active ?? true,
+      }
+
+      if (validSheets.length > 0) {
+        // Clean each sheet: strip UI-only fields and undefined values before Firestore
+        payload.sheets_config = validSheets.map(({ _rawUrl, _id, ...s }) => {
+          const clean = {}
+          for (const [k, v] of Object.entries(s)) {
+            if (v !== undefined) clean[k] = v
+          }
+          return clean
+        })
+        payload.data_mode = 'sheets_config'
+        payload.spreadsheet_id = null
+      } else {
+        payload.data_mode = currentCompany?.data_mode || 'auto'
+        payload.spreadsheet_id = currentCompany?.spreadsheet_id || null
+        payload.sheet_config = currentCompany?.sheet_config || null
+        payload.sheets_config = null
+      }
+
+      await saveCompany(editing, payload)
+      setSaving(false)
+      setEditing(null)
+      reload()
+    } catch (e) {
+      setSaveError(`Error al guardar: ${e.message}`)
+      setSaving(false)
     }
-    await saveCompany(editing, payload)
-    setSaving(false); setEditing(null); reload()
   }
 
   const list = companies
@@ -550,13 +915,41 @@ function CompaniesTab() {
                   </Sel>
                 </div>
               </div>
-              <div>
-                <label className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>Google Sheets (URL o ID)</label>
-                <Input value={form.spreadsheet_id} onChange={e => setForm({ ...form, spreadsheet_id: e.target.value })} placeholder="https://docs.google.com/spreadsheets/d/..." />
+              {/* Visual sheet mapper */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>Hojas de datos</p>
+                  {(form.sheets_config || []).length === 0 && company.spreadsheet_id && (
+                    <span className="text-xs px-2 py-0.5 rounded" style={{ background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
+                      Auto (GENERAL) · {company.spreadsheet_id.slice(0, 12)}...
+                    </span>
+                  )}
+                </div>
+                {(form.sheets_config || []).map((entry, i) => (
+                  <div key={entry._id || i} onClick={e => e.stopPropagation()}>
+                    <SheetEntry
+                      index={i}
+                      entry={entry}
+                      onChange={updated => setForm(f => ({ ...f, sheets_config: f.sheets_config.map((e, j) => j === i ? updated : e) }))}
+                      onRemove={(form.sheets_config || []).length > 1 ? () => setForm(f => ({ ...f, sheets_config: f.sheets_config.filter((_, j) => j !== i) })) : null}
+                    />
+                  </div>
+                ))}
+                <button
+                  onClick={e => { e.stopPropagation(); setForm(f => ({ ...f, sheets_config: [...(f.sheets_config || []), { _id: Date.now(), spreadsheet_id: '', sheet_name: '', first_data_row: 2 }] })) }}
+                  className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg w-full justify-center transition-opacity hover:opacity-70"
+                  style={{ border: '1px dashed var(--border)', color: 'var(--text-muted)', background: 'transparent' }}>
+                  <Plus size={11} /> Añadir hoja
+                </button>
               </div>
+              {saveError && (
+                <div className="text-xs rounded-lg px-3 py-2" style={{ background: '#FEF2F2', color: '#991B1B', border: '1px solid #FECACA' }}>
+                  {saveError}
+                </div>
+              )}
               <div className="flex gap-2 pt-1">
                 <Btn onClick={save} disabled={saving}><Save size={13} />{saving ? 'Guardando...' : 'Guardar'}</Btn>
-                <Btn variant="ghost" onClick={() => setEditing(null)}>Cancelar</Btn>
+                <Btn variant="ghost" onClick={() => { setEditing(null); setSaveError(null) }}>Cancelar</Btn>
               </div>
             </div>
           )}
@@ -567,59 +960,143 @@ function CompaniesTab() {
 }
 
 // ─── LEINNers Tab ───────────────────────────────────────────────────────────────
-function autoMatch(airtableName, firstName, sheetNames) {
-  if (!firstName || !sheetNames?.length) return ''
-  const fn = firstName.toLowerCase()
-  if (!fn) return ''
-  const exact = sheetNames.find(s => s && s.toLowerCase() === fn)
-  if (exact) return exact
-  const partial = sheetNames.find(s => s && (s.toLowerCase().includes(fn) || fn.includes(s.toLowerCase())))
-  return partial || ''
+function norm(s) {
+  return (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim()
+}
+
+function autoMatch(airtableName, _firstName, sheetNames) {
+  if (!sheetNames?.length) return ''
+  const nFull = norm(airtableName)
+  const aParts = nFull.split(/\s+/)
+  const aSurname = aParts.length > 1 ? aParts[aParts.length - 1] : null
+  const aFirst = aParts[0]
+
+  // 1. Exact full name
+  const m1 = sheetNames.find(s => norm(s) === nFull)
+  if (m1) return m1
+
+  // 2. Surname match (prioritized) — only when airtable name has a surname
+  if (aSurname) {
+    const m2 = sheetNames.find(s => {
+      const ns = norm(s)
+      const sParts = ns.split(/\s+/)
+      const sSurname = sParts.length > 1 ? sParts[sParts.length - 1] : null
+      // Both have surnames and they match
+      if (sSurname && (sSurname === aSurname || sSurname.startsWith(aSurname) || aSurname.startsWith(sSurname))) return true
+      // Sheet name is single word equal to the surname
+      if (sParts.length === 1 && sParts[0] === aSurname) return true
+      return false
+    })
+    if (m2) return m2
+  }
+
+  // 3. First-name-only match — only when the sheet entry is a single word (no surname to conflict)
+  const m3 = sheetNames.find(s => {
+    const ns = norm(s)
+    const singleWord = !ns.includes(' ')
+    return singleWord && (ns === aFirst || ns.startsWith(aFirst) || aFirst.startsWith(ns))
+  })
+  if (m3) return m3
+
+  // 4. First name match — only when the airtable name itself has no surname (single word)
+  if (!aSurname) {
+    const m4 = sheetNames.find(s => {
+      const sFirst = norm(s).split(/\s+/)[0]
+      return sFirst === aFirst || sFirst.startsWith(aFirst) || aFirst.startsWith(sFirst)
+    })
+    return m4 || ''
+  }
+
+  return ''
 }
 
 function LanersTab() {
   const { companies, reload: reloadCompanies } = useCompanies()
   const [selectedCompanyId, setSelectedCompanyId] = useState('')
-  const [airtableLeiners, setAirtableLeiners] = useState([]) // all from airtable
-  const [sheetNames, setSheetNames] = useState([])           // names found in sheet
-  const [nameMap, setNameMap] = useState({})                 // airtableFullName → sheetName
+  const [selectedSheetIndex, setSelectedSheetIndex] = useState(0)
+  const [hasAutoVinculado, setHasAutoVinculado] = useState(false)
+  const [confirmRevincular, setConfirmRevincular] = useState(false)
+  const [airtableLeiners, setAirtableLeiners] = useState([])
+  const [sheetNamesByIndex, setSheetNamesByIndex] = useState({}) // sheetIndex → string[]
+  const [nameMap, setNameMap] = useState({})                     // sheetName → { airtableFullName → sheetPersonName }
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
   const [saveMessage, setSaveMessage] = useState(null)
-  const [monetaryIncluded, setMonetaryIncluded] = useState(new Set()) // unlinked names that still count Fact/Benef
+  const [monetaryIncluded, setMonetaryIncluded] = useState(new Set())
 
   const company = companies.find(c => c.id === selectedCompanyId)
+  const sheetsConfig = company?.sheets_config || []
+  const hasMultipleSheets = sheetsConfig.length > 1
 
-  // Filter Airtable leiners to this company (case-insensitive)
   const companyLeiners = airtableLeiners.filter(l =>
     l.company && l.company.toLowerCase() === (company?.name || '').toLowerCase()
   )
-  const active = companyLeiners
+  const active = companyLeiners.filter(l => !l.isBaja)
+  const bajas = companyLeiners.filter(l => l.isBaja)
+
+  // Names for the currently selected sheet tab
+  const sheetNames = sheetNamesByIndex[selectedSheetIndex] || []
+
+  async function loadNamesFromSheetCfg(cfg) {
+    if (!cfg?.spreadsheet_id || !cfg?.sheet_name || !cfg?.name_col) return []
+    const rows = await getSheetRange(cfg.spreadsheet_id, cfg.sheet_name)
+    const nameIdx = colToIndex(cfg.name_col)
+    const startRow = (cfg.name_row || cfg.first_data_row || 2) - 1
+    const endRow = cfg.last_data_row != null ? cfg.last_data_row - 1 : rows.length - 1
+    const names = []
+    for (let i = startRow; i <= endRow && i < rows.length; i++) {
+      const name = (rows[i]?.[nameIdx] || '').toString().trim()
+      if (name) names.push(name)
+    }
+    return names
+  }
 
   async function load() {
     if (!company) return
     setLoading(true); setError(null); setSaveMessage(null)
     try {
-      const [atRecords, sheetResult] = await Promise.all([
-        fetchAllLeiners(),
-        fetchCompanyLiveData({ ...company, excluded_laners: [] }),
-      ])
+      const atRecords = await fetchAllLeinersWithBajas()
       setAirtableLeiners(atRecords)
-      const sNames = (sheetResult?.laners || []).map(l => l.name)
-      setSheetNames(sNames)
 
-      // Build initial name map: use saved map, fill gaps with auto-match
-      const saved = company.laner_name_map || {}
+      // Load names per sheet
+      let namesByIdx = {}
+      if (sheetsConfig.length > 0) {
+        const results = await Promise.all(sheetsConfig.map((cfg, i) => loadNamesFromSheetCfg(cfg)))
+        results.forEach((names, i) => { namesByIdx[i] = names })
+      } else {
+        const sheetResult = await fetchCompanyLiveData({ ...company, excluded_laners: [] })
+        namesByIdx[0] = (sheetResult?.laners || []).map(l => l.name)
+      }
+      setSheetNamesByIndex(namesByIdx)
+
+      // Build per-sheet name map
+      const savedRaw = company.laner_name_map || {}
+      // Detect old flat format (values are strings) vs new per-sheet format (values are objects)
+      const firstVal = Object.values(savedRaw)[0]
+      const isOldFormat = firstVal !== undefined && typeof firstVal === 'string'
+      const savedBySheet = isOldFormat
+        ? { [sheetsConfig[0]?.sheet_name || '_']: savedRaw }
+        : savedRaw
+
       const initial = {}
-      atRecords
-        .filter(l => l.company.toLowerCase() === company.name.toLowerCase())
-        .forEach(l => {
-          initial[l.fullName] = saved[l.fullName] ?? autoMatch(l.fullName, l.firstName, sNames)
-        })
+      const cfgNames = sheetsConfig.length > 0 ? sheetsConfig : [null]
+      cfgNames.forEach((cfg, i) => {
+        const key = cfg?.sheet_name || '_'
+        const names = namesByIdx[i] || []
+        const savedSheet = savedBySheet[key] || {}
+        const sheetMap = {}
+        atRecords
+          .filter(l => l.company.toLowerCase() === company.name.toLowerCase())
+          .forEach(l => {
+            sheetMap[l.fullName] = savedSheet[l.fullName] !== undefined
+              ? savedSheet[l.fullName]
+              : (l.isBaja ? '' : autoMatch(l.fullName, l.firstName, names))
+          })
+        initial[key] = sheetMap
+      })
       setNameMap(initial)
 
-      // Load monetary included: unlinked names that still count Facturación/Beneficio
       const monetaryExcluded = new Set((company.monetary_excluded_laners || []).filter(Boolean))
       const actExcluded = (company.excluded_laners || []).filter(Boolean)
       setMonetaryIncluded(new Set(actExcluded.filter(n => !monetaryExcluded.has(n))))
@@ -627,32 +1104,55 @@ function LanersTab() {
     setLoading(false)
   }
 
-  useEffect(() => { if (company) load() }, [selectedCompanyId])
+  useEffect(() => {
+    if (company) {
+      setSelectedSheetIndex(0)
+      setHasAutoVinculado(Boolean(company.auto_vinculado))
+      load()
+    }
+  }, [selectedCompanyId])
 
-  function setMap(fullName, sheetName) {
-    setNameMap(m => ({ ...m, [fullName]: sheetName }))
+  const currentSheetKey = sheetsConfig[selectedSheetIndex]?.sheet_name || '_'
+  const currentSheetMap = nameMap[currentSheetKey] || {}
+
+  function setMap(fullName, val) {
+    setNameMap(m => ({ ...m, [currentSheetKey]: { ...(m[currentSheetKey] || {}), [fullName]: val } }))
+  }
+
+  function computeExclusions(map) {
+    const allMapped = new Set(Object.values(map).flatMap(m => Object.values(m).filter(Boolean)))
+    const allNames = Object.values(sheetNamesByIndex).flat()
+    const excluded = allNames.filter(n => !allMapped.has(n))
+    const monetaryExcluded = excluded.filter(n => !monetaryIncluded.has(n))
+    return { excluded, monetaryExcluded }
   }
 
   async function save() {
-    setSaving(true)
-    setError(null)
-    setSaveMessage(null)
-    const mappedSheetNames = new Set(Object.values(nameMap).filter(Boolean))
-    const excluded = sheetNames.filter(n => !mappedSheetNames.has(n))
-    // monetaryExcluded = unlinked names where user did NOT toggle "count monetary"
-    const monetaryExcluded = excluded.filter(n => !monetaryIncluded.has(n))
+    setSaving(true); setError(null); setSaveMessage(null)
+    const { excluded, monetaryExcluded } = computeExclusions(nameMap)
     try {
-      await updateLanerConfig(selectedCompanyId, {
-        excludedLaners: excluded,
-        monetaryExcludedLaners: monetaryExcluded,
-        nameMap,
-      })
+      await updateLanerConfig(selectedCompanyId, { excludedLaners: excluded, monetaryExcludedLaners: monetaryExcluded, nameMap })
       await reloadCompanies()
       setSaveMessage('Configuración guardada. Para ver el cambio en KPIs, abre la empresa y pulsa Actualizar.')
-    } catch (e) {
-      setError(e.message)
-    }
+    } catch (e) { setError(e.message) }
     setSaving(false)
+  }
+
+  async function runAutoVincular(overwrite = false) {
+    const sheetMap = overwrite ? {} : { ...(nameMap[currentSheetKey] || {}) }
+    active.forEach(l => {
+      const match = autoMatch(l.fullName, l.firstName, sheetNames)
+      if (match) sheetMap[l.fullName] = match
+    })
+    const newMap = { ...nameMap, [currentSheetKey]: sheetMap }
+    setNameMap(newMap)
+    setHasAutoVinculado(true)
+    // Auto-save immediately
+    const { excluded, monetaryExcluded } = computeExclusions(newMap)
+    try {
+      await updateLanerConfig(selectedCompanyId, { excludedLaners: excluded, monetaryExcludedLaners: monetaryExcluded, nameMap: newMap, autoVinculado: true })
+      await reloadCompanies()
+    } catch (e) { setError(e.message) }
   }
 
   return (
@@ -678,74 +1178,155 @@ function LanersTab() {
       {loading && <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Cargando desde Airtable y hoja...</p>}
 
       {!loading && companyLeiners.length > 0 && (
-        <div className="space-y-6">
-          {/* Header row */}
-          <div className="grid grid-cols-2 gap-4 text-xs font-medium px-1" style={{ color: 'var(--text-muted)' }}>
-            <span>Nombre en Airtable</span>
-            <span>Nombre en la hoja KPI</span>
-          </div>
-
-          {/* Active leiners */}
-          {active.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>LEINNers 3º ({active.length})</p>
-              {active.map(l => (
-                <div key={l.id} className="grid grid-cols-2 gap-4 items-center px-4 py-2.5 rounded-lg"
-                  style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-                  <div className="flex items-center gap-2">
-                    <UserCheck size={13} style={{ color: '#16a34a' }} />
-                    <div>
-                      <span className="text-sm" style={{ color: 'var(--text)' }}>{l.fullName}</span>
-                      <span className="text-xs ml-2" style={{ color: 'var(--text-muted)' }}>{l.lab}</span>
-                    </div>
-                  </div>
-                  <Sel value={nameMap[l.fullName] || ''} onChange={e => setMap(l.fullName, e.target.value)}>
-                    <option value="">Sin vincular</option>
-                    {sheetNames.map(n => <option key={n} value={n}>{n}</option>)}
-                  </Sel>
-                </div>
-              ))}
+        <div className="space-y-4">
+          {/* Sheet tabs + auto-vincular */}
+          {hasMultipleSheets && (
+            <div className="flex items-center gap-3">
+              <div className="flex gap-0.5 p-1 rounded-xl w-fit" style={{ background: 'var(--surface-raised)', border: '1px solid var(--border)' }}>
+                {sheetsConfig.map((cfg, i) => (
+                  <button key={i} onClick={() => setSelectedSheetIndex(i)}
+                    className="px-3 py-1.5 rounded-lg text-xs transition-colors"
+                    style={{
+                      background: selectedSheetIndex === i ? 'var(--surface)' : 'transparent',
+                      color: selectedSheetIndex === i ? 'var(--text)' : 'var(--text-muted)',
+                      fontWeight: selectedSheetIndex === i ? 500 : 400,
+                      boxShadow: selectedSheetIndex === i ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
+                    }}>
+                    {cfg.sheet_name || `Hoja ${i + 1}`}
+                    <span className="ml-1.5 font-normal" style={{ color: 'var(--text-muted)' }}>
+                      {(sheetNamesByIndex[i] || []).length}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <button
+                onClick={() => {
+                  if (hasAutoVinculado) { setConfirmRevincular(true); return }
+                  runAutoVincular(false)
+                }}
+                className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg"
+                style={hasAutoVinculado
+                  ? { background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }
+                  : { background: 'var(--text)', color: '#fff' }}>
+                {hasAutoVinculado ? 'Revincular' : 'Auto-vincular'}
+              </button>
             </div>
           )}
 
-          {/* Unlinked sheet names: excluded from LPs/BPs/OBVs always, toggle Fact/Benef */}
+          {/* Combined table */}
           {(() => {
-            const mapped = new Set(Object.values(nameMap).filter(Boolean))
+            const sheetColLabel = hasMultipleSheets
+              ? (sheetsConfig[selectedSheetIndex]?.sheet_name || `Hoja ${selectedSheetIndex + 1}`)
+              : 'Hoja KPI'
+            const mapped = new Set(Object.values(currentSheetMap).filter(Boolean))
             const unlinked = sheetNames.filter(n => !mapped.has(n))
-            if (!unlinked.length) return null
             return (
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <p className="text-xs font-medium" style={{ color: '#92400E' }}>
-                    No vinculados a 3º ({unlinked.length})
-                  </p>
-                  <span className="text-xs px-2 py-0.5 rounded" style={{ background: '#FEF3C7', color: '#92400E', border: '1px solid #FDE68A' }}>
-                    LPs/BPs/OBVs nunca cuentan
-                  </span>
-                </div>
-                {unlinked.map(n => (
-                  <div key={n} className="flex items-center justify-between px-4 py-2.5 rounded-lg"
-                    style={{ background: 'var(--surface-raised)', border: '1px dashed var(--border)' }}>
-                    <div className="flex items-center gap-2">
-                      <UserX size={13} style={{ color: '#B45309' }} />
-                      <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{n}</span>
-                    </div>
-                    <button onClick={() => setMonetaryIncluded(prev => {
-                      const next = new Set(prev)
-                      next.has(n) ? next.delete(n) : next.add(n)
-                      return next
-                    })}
-                      className="text-xs px-3 py-1 rounded-lg transition-colors"
-                      style={monetaryIncluded.has(n)
-                        ? { background: '#DCFCE7', color: '#166534', border: '1px solid #86EFAC' }
-                        : { background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}>
-                      {monetaryIncluded.has(n) ? '✓ Cuenta Facturación/Beneficio' : 'No cuenta nada'}
-                    </button>
-                  </div>
-                ))}
+              <div className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)' }}>
+                <table className="w-full text-sm" style={{ borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ background: 'var(--surface-raised)', borderBottom: '1px solid var(--border)' }}>
+                      <th className="text-left px-4 py-2.5 text-xs font-medium" style={{ color: 'var(--text-muted)', width: '45%' }}>
+                        Nombre en Airtable
+                      </th>
+                      <th className="text-left px-4 py-2.5 text-xs font-medium" style={{ color: 'var(--text-muted)', width: '55%' }}>
+                        Nombre en {sheetColLabel}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {/* LEINNers 3º */}
+                    {active.map((l, i) => (
+                      <tr key={l.id} style={{ borderBottom: '1px solid var(--border-subtle)', background: i % 2 === 0 ? 'var(--surface)' : 'var(--surface-raised)' }}>
+                        <td className="px-4 py-2.5">
+                          <div className="flex items-center gap-2">
+                            <UserCheck size={13} style={{ color: '#16a34a', flexShrink: 0 }} />
+                            <span style={{ color: 'var(--text)' }}>{l.fullName}</span>
+                            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{l.lab}</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <Sel value={currentSheetMap[l.fullName] || ''} onChange={e => setMap(l.fullName, e.target.value)}>
+                            <option value="">Sin vincular</option>
+                            {sheetNames.map(n => <option key={n} value={n}>{n}</option>)}
+                          </Sel>
+                        </td>
+                      </tr>
+                    ))}
+                    {/* Divider row before unlinked */}
+                    {unlinked.length > 0 && (
+                      <tr style={{ background: '#FEF9EC' }}>
+                        <td colSpan={2} className="px-4 py-1.5 text-xs font-medium" style={{ color: '#92400E', borderTop: '1px solid #FDE68A', borderBottom: '1px solid #FDE68A' }}>
+                          No vinculados a 3º · LPs/BPs/OBVs nunca cuentan · Facturación/Beneficio: opcional
+                        </td>
+                      </tr>
+                    )}
+                    {/* Unlinked sheet names */}
+                    {unlinked.map((n, i) => (
+                      <tr key={n} style={{ borderBottom: '1px solid var(--border-subtle)', background: i % 2 === 0 ? 'var(--surface)' : 'var(--surface-raised)' }}>
+                        <td className="px-4 py-2.5">
+                          <div className="flex items-center gap-2">
+                            <UserX size={13} style={{ color: '#B45309', flexShrink: 0 }} />
+                            <span style={{ color: 'var(--text-muted)' }}>{n}</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <button onClick={() => setMonetaryIncluded(prev => {
+                            const next = new Set(prev); next.has(n) ? next.delete(n) : next.add(n); return next
+                          })}
+                            className="text-xs px-2.5 py-1 rounded-lg transition-colors"
+                            style={monetaryIncluded.has(n)
+                              ? { background: '#DCFCE7', color: '#166534', border: '1px solid #86EFAC' }
+                              : { background: 'var(--surface-raised)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}>
+                            {monetaryIncluded.has(n) ? '✓ Cuenta Facturación/Beneficio' : 'No cuenta nada'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )
           })()}
+
+          {/* Bajas table — separate, collapsed by default */}
+          {bajas.length > 0 && (
+            <details className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)' }}>
+              <summary className="px-4 py-3 text-xs font-medium cursor-pointer list-none flex items-center justify-between"
+                style={{ background: 'var(--surface-raised)', color: 'var(--text-muted)' }}>
+                <span>Bajas ({bajas.length})</span>
+                <span style={{ fontSize: 10 }}>▼</span>
+              </summary>
+              <table className="w-full text-sm" style={{ borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ background: 'var(--surface-raised)', borderBottom: '1px solid var(--border)' }}>
+                    <th className="text-left px-4 py-2.5 text-xs font-medium" style={{ color: 'var(--text-muted)', width: '45%' }}>Nombre en Airtable</th>
+                    <th className="text-left px-4 py-2.5 text-xs font-medium" style={{ color: 'var(--text-muted)', width: '55%' }}>
+                      {hasMultipleSheets ? (sheetsConfig[selectedSheetIndex]?.sheet_name || `Hoja ${selectedSheetIndex + 1}`) : 'Hoja KPI'}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bajas.map((l, i) => (
+                    <tr key={l.id} style={{ borderBottom: '1px solid var(--border-subtle)', background: i % 2 === 0 ? 'var(--surface)' : 'var(--surface-raised)' }}>
+                      <td className="px-4 py-2.5">
+                        <div className="flex items-center gap-2">
+                          <UserX size={13} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+                          <span style={{ color: 'var(--text-muted)' }}>{l.fullName}</span>
+                          {l.status && <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>{l.status}</span>}
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <Sel value={currentSheetMap[l.fullName] || ''} onChange={e => setMap(l.fullName, e.target.value)}>
+                          <option value="">Sin vincular</option>
+                          {sheetNames.map(n => <option key={n} value={n}>{n}</option>)}
+                        </Sel>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
+          )}
 
           <Btn onClick={save} disabled={saving}>
             <Save size={13} />
@@ -758,6 +1339,33 @@ function LanersTab() {
         <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
           No se encontraron LEINNers en Airtable para esta empresa. Verifica que el nombre de la empresa coincida exactamente.
         </p>
+      )}
+
+      {confirmRevincular && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-6"
+          style={{ background: 'rgba(17, 24, 39, 0.45)' }}>
+          <div className="w-full max-w-md rounded-2xl p-6 space-y-4"
+            style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: '0 20px 40px rgba(0,0,0,0.18)' }}>
+            <div>
+              <h3 className="text-lg" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>Revincular nombres</h3>
+              <p className="text-sm mt-2" style={{ color: 'var(--text-muted)' }}>
+                Esto sobreescribirá los vínculos actuales con los resultados del auto-match. Los cambios manuales que hayas hecho se perderán.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Btn variant="ghost" onClick={() => setConfirmRevincular(false)}>Cancelar</Btn>
+              <button
+                onClick={() => {
+                  setConfirmRevincular(false)
+                  runAutoVincular(true)
+                }}
+                className="text-sm px-4 py-2 rounded-lg hover:opacity-80"
+                style={{ background: 'var(--text)', color: '#fff' }}>
+                Sí, revincular
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

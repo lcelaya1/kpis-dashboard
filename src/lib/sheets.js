@@ -43,7 +43,7 @@ export function parseSpanishNumber(str) {
   return parseFloat(str.replace(/[€\s]/g, '').replace(/\./g, '').replace(',', '.')) || 0
 }
 
-function colToIndex(col) {
+export function colToIndex(col) {
   const upper = col.toUpperCase()
   let result = 0
   for (let i = 0; i < upper.length; i++) {
@@ -54,13 +54,84 @@ function colToIndex(col) {
 
 export async function getSheetNames(spreadsheetId) {
   if (!API_KEY) throw new Error('VITE_GOOGLE_SHEETS_API_KEY no configurada')
-  const res = await fetch(`${BASE}/${spreadsheetId}?fields=sheets.properties.title&key=${API_KEY}`)
+  const res = await fetch(`${BASE}/${spreadsheetId}?fields=sheets.properties&key=${API_KEY}`)
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
     throw new Error(err.error?.message || `Error ${res.status}`)
   }
   const data = await res.json()
   return (data.sheets || []).map(s => s.properties.title)
+}
+
+// Returns [{title, sheetId}] — sheetId is the numeric gid needed for embed URLs
+export async function getSheets(spreadsheetId) {
+  if (!API_KEY) throw new Error('VITE_GOOGLE_SHEETS_API_KEY no configurada')
+  const res = await fetch(`${BASE}/${spreadsheetId}?fields=sheets.properties&key=${API_KEY}`)
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    throw new Error(err.error?.message || `Error ${res.status}`)
+  }
+  const data = await res.json()
+  return (data.sheets || []).map(s => ({ title: s.properties.title, id: s.properties.sheetId }))
+}
+
+// Parse multiple sheets with visual column mapping and merge laners by name
+export async function parseMappedSheets(sheetsConfig) {
+  const lanerMap = {}
+  const KPI_KEYS = ['facturacion', 'beneficio', 'lps', 'bps', 'obvs']
+  const colMap = {
+    facturacion: 'facturacion_col',
+    beneficio: 'beneficio_col',
+    lps: 'lps_col',
+    bps: 'bps_col',
+    obvs: 'obvs_col',
+  }
+
+  for (const cfg of (sheetsConfig || [])) {
+    if (!cfg.spreadsheet_id || !cfg.sheet_name || !cfg.name_col) continue
+    let rows
+    try { rows = await getSheetRange(cfg.spreadsheet_id, cfg.sheet_name) }
+    catch { continue }
+    if (!rows?.length) continue
+
+    const nameIdx = colToIndex(cfg.name_col)
+    const kpiIdx = Object.fromEntries(
+      KPI_KEYS.map(k => [k, cfg[colMap[k]] ? colToIndex(cfg[colMap[k]]) : -1])
+    )
+    // first_data_row is min of all assigned KPI rows (set by cell picker)
+    const startRow = Math.max(0, (cfg.name_row || cfg.first_data_row || 2) - 1)
+
+    for (let i = startRow; i < rows.length; i++) {
+      const row = rows[i]
+      if (!row || row.length <= nameIdx) continue
+      const name = (row[nameIdx] || '').toString().trim()
+      if (!name) continue
+      if (!lanerMap[name]) lanerMap[name] = { facturacion: 0, beneficio: 0, lps: 0, bps: 0, obvs: 0 }
+      for (const k of KPI_KEYS) {
+        const idx = kpiIdx[k]
+        if (idx >= 0 && idx < row.length) {
+          lanerMap[name][k] += parseSpanishNumber(row[idx] || '')
+        }
+      }
+    }
+  }
+
+  const laners = Object.entries(lanerMap).map(([name, kpis]) => ({
+    name,
+    ...Object.fromEntries(KPI_KEYS.map(k => {
+      const t = INDIVIDUAL_TARGETS[k] || 0
+      return [k, { value: kpis[k], target: t, pct: t ? Math.round((kpis[k] / t) * 100) : 0 }]
+    }))
+  }))
+
+  const lanerCount = laners.length
+  const company = Object.fromEntries(KPI_KEYS.map(k => {
+    const total = laners.reduce((sum, l) => sum + (l[k]?.value || 0), 0)
+    const target = (INDIVIDUAL_TARGETS[k] || 0) * lanerCount
+    return [k, { value: total, target, pct: target ? Math.round((total / target) * 100) : 0 }]
+  }))
+
+  return { company, laners }
 }
 
 export async function getSheetRange(spreadsheetId, sheetName, range) {
@@ -309,7 +380,9 @@ function applyExclusions(result, excludedLaners, monetaryExcludedLaners = []) {
 export async function fetchCompanyLiveData(company) {
   const excluded = company.excluded_laners || []
   const monetaryExcluded = company.monetary_excluded_laners || []
-  if (company.data_mode === 'auto') {
+  if (company.sheets_config?.length > 0) {
+    return applyExclusions(await parseMappedSheets(company.sheets_config), excluded, monetaryExcluded)
+  } else if (company.data_mode === 'auto' && company.spreadsheet_id) {
     return applyExclusions(await parseGeneralSheet(company.spreadsheet_id), excluded, monetaryExcluded)
   } else if (company.data_mode === 'mapping') {
     return applyExclusions(await parseMappedSheet(company.spreadsheet_id, company.sheet_config), excluded, monetaryExcluded)

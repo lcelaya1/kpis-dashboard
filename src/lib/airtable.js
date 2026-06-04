@@ -47,10 +47,40 @@ export async function fetchAllLeiners() {
         company: cleanCompanyName(tcRaw),
         companyRaw: tcRaw,
         email: f['Email TL/'] || '',
-        isBaja: false, // all 3º are active by definition
+        isBaja: false,
       }
     })
     .filter(l => l.fullName)
+}
+
+// Fetches all leiners for a company including bajas (any non-3º status that still has a company assigned)
+export async function fetchAllLeinersWithBajas() {
+  const records = []
+  let offset
+  do {
+    const page = await fetchPage(offset)
+    records.push(...page.records)
+    offset = page.offset
+  } while (offset)
+
+  return records
+    .map(r => {
+      const f = r.fields
+      const tcRaw = Array.isArray(f[COMPANY_FIELD]) ? f[COMPANY_FIELD][0] : (f[COMPANY_FIELD] || '')
+      const status = Array.isArray(f[STATUS_FIELD]) ? f[STATUS_FIELD][0] : (f[STATUS_FIELD] || '')
+      const isActive = status === ACTIVE_YEAR
+      return {
+        id: r.id,
+        fullName: f['FULL NAME LEINNER'] || '',
+        firstName: f['Nombre LEINNER'] || '',
+        company: cleanCompanyName(tcRaw),
+        companyRaw: tcRaw,
+        email: f['Email TL/'] || '',
+        status,
+        isBaja: !isActive,
+      }
+    })
+    .filter(l => l.fullName && l.company)
 }
 
 // Returns unique company names (clean) from the 3º LEINNers
