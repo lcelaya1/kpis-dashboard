@@ -47,7 +47,7 @@ export async function updateExcludedLaners(companyId, excludedNames) {
   })
 }
 
-export async function updateLanerConfig(companyId, { excludedLaners, monetaryExcludedLaners, nameMap, autoVinculado }) {
+export async function updateLanerConfig(companyId, { excludedLaners, monetaryExcludedLaners, nameMap, autoVinculado, bajaMonetaryOn }) {
   const patch = {
     excluded_laners: excludedLaners,
     monetary_excluded_laners: monetaryExcludedLaners,
@@ -55,6 +55,7 @@ export async function updateLanerConfig(companyId, { excludedLaners, monetaryExc
     updated_at: serverTimestamp(),
   }
   if (autoVinculado !== undefined) patch.auto_vinculado = autoVinculado
+  if (bajaMonetaryOn !== undefined) patch.baja_monetary_on = bajaMonetaryOn
   await updateDoc(doc(db, 'companies', companyId), patch)
 }
 
@@ -91,11 +92,12 @@ export async function getAllAudits() {
   return snap.docs.map(d => ({ id: d.id, ...d.data() }))
 }
 
-export async function upsertAudit(companyId, auditType, result, notes = '') {
-  const docId = `${companyId}_${auditType}`
+export async function upsertAudit(companyId, auditType, result, notes = '', period = '') {
+  const docId = period ? `${companyId}_${auditType}_${period}` : `${companyId}_${auditType}`
   await setDoc(doc(db, 'audits', docId), {
     company_id: companyId,
     audit_type: auditType,
+    period,
     result,
     notes,
     updated_at: serverTimestamp(),
@@ -116,7 +118,7 @@ export async function getAllSnapshots(companyId) {
   return snap.docs.map(d => ({ id: d.id, ...d.data() }))
 }
 
-export async function upsertSnapshot(companyId, snapshotLabel, companyKpis, lanersKpis, sourceMode) {
+export async function upsertSnapshot(companyId, snapshotLabel, companyKpis, lanersKpis, sourceMode, bajaLanersKpis = []) {
   const docId = `${companyId}_${snapshotLabel}`
   await setDoc(doc(db, 'kpi_snapshots', docId), {
     company_id: companyId,
@@ -124,6 +126,7 @@ export async function upsertSnapshot(companyId, snapshotLabel, companyKpis, lane
     snapshot_date: new Date().toISOString().split('T')[0],
     company_kpis: companyKpis,
     laners_kpis: lanersKpis,
+    baja_laners_kpis: bajaLanersKpis,
     source_mode: sourceMode,
     created_at: serverTimestamp(),
     locked: true,

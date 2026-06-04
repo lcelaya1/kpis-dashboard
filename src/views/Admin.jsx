@@ -1015,7 +1015,8 @@ function LanersTab() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
   const [saveMessage, setSaveMessage] = useState(null)
-  const [monetaryIncluded, setMonetaryIncluded] = useState(new Set())
+  const [monetaryIncluded, setMonetaryIncluded] = useState(new Set())    // sheet-only unlinked names whose money counts
+  const [bajasMonetaryOn, setBajasMonetaryOn] = useState(new Set())      // airtable baja fullNames whose money counts
 
   const company = companies.find(c => c.id === selectedCompanyId)
   const sheetsConfig = company?.sheets_config || []
@@ -1072,7 +1073,11 @@ function LanersTab() {
         const names = namesByIdx[i] || []
         const savedSheet = savedBySheet[key] || {}
         const sheetMap = {}
-        const companyRecords = atRecords.filter(l => l.company.toLowerCase() === company.name.toLowerCase())
+        const cNameLower = company.name.toLowerCase()
+        const companyRecords = atRecords.filter(l =>
+          (l.company && l.company.toLowerCase() === cNameLower) ||
+          (l.isBaja && l.companyOrigen && l.companyOrigen.toLowerCase() === cNameLower)
+        )
         const usedNames = new Set()
 
         companyRecords.forEach(l => {
@@ -1096,6 +1101,7 @@ function LanersTab() {
       const monetaryExcluded = new Set((company.monetary_excluded_laners || []).filter(Boolean))
       const actExcluded = (company.excluded_laners || []).filter(Boolean)
       setMonetaryIncluded(new Set(actExcluded.filter(n => !monetaryExcluded.has(n))))
+      setBajasMonetaryOn(new Set((company.baja_monetary_on || []).filter(Boolean)))
     } catch (e) { setError(e.message) }
     setLoading(false)
   }
@@ -1117,15 +1123,20 @@ function LanersTab() {
         .map(([airtableName]) => airtableName)
     )
   )
+  const companyNameLower = (company?.name || '').toLowerCase()
   const companyLeiners = airtableLeiners.filter(l =>
-    l.company && l.company.toLowerCase() === (company?.name || '').toLowerCase()
+    l.company && l.company.toLowerCase() === companyNameLower
   )
   const active = companyLeiners.filter(l => !l.isBaja)
   const bajas = airtableLeiners.filter(l => {
-    const sameCompany = l.company && l.company.toLowerCase() === (company?.name || '').toLowerCase()
-    if (sameCompany) return l.isBaja
-    if (l.company) return false
-    return allMappedAirtableNames.has(l.fullName)
+    if (!l.isBaja) return false
+    // baja with current TC matching this company
+    if (l.company && l.company.toLowerCase() === companyNameLower) return true
+    // baja with TC Origen matching this company (was in this company when they left)
+    if (l.companyOrigen && l.companyOrigen.toLowerCase() === companyNameLower) return true
+    // sheet-only person (no airtable record) already mapped
+    if (!l.company && !l.companyOrigen) return allMappedAirtableNames.has(l.fullName)
+    return false
   })
   const mapped = new Set(Object.values(currentSheetMap).filter(Boolean))
   const unlinked = sheetNames.filter(n => !mapped.has(n))
@@ -1167,8 +1178,32 @@ function LanersTab() {
   function computeExclusions(map) {
     const allMapped = new Set(Object.values(map).flatMap(m => Object.values(m).filter(Boolean)))
     const allNames = Object.values(sheetNamesByIndex).flat()
-    const excluded = allNames.filter(n => !allMapped.has(n))
-    const monetaryExcluded = excluded.filter(n => !monetaryIncluded.has(n))
+
+    // Collect baja sheet names
+    const bajaSheetNames = new Set()
+    for (const [, sheetMap] of Object.entries(map)) {
+      for (const baja of bajas) {
+        const mappedName = sheetMap[baja.fullName]
+        if (mappedName) bajaSheetNames.add(mappedName)
+      }
+    }
+
+    // Unlinked = in sheet but not mapped to any active leinner (excludes baja names too)
+    const unlinked = allNames.filter(n => !allMapped.has(n))
+
+    // excluded = unlinked + baja sheet names (bajas never count for activity KPIs or appear in table)
+    const excluded = [...unlinked, ...bajaSheetNames]
+
+    // monetaryExcluded: unlinked names not opted in + baja names not opted in
+    const monetaryExcluded = unlinked.filter(n => !monetaryIncluded.has(n))
+    for (const [, sheetMap] of Object.entries(map)) {
+      for (const baja of bajas) {
+        const mappedName = sheetMap[baja.fullName]
+        if (!mappedName) continue
+        if (!bajasMonetaryOn.has(baja.fullName)) monetaryExcluded.push(mappedName)
+      }
+    }
+
     return { excluded, monetaryExcluded }
   }
 
@@ -1176,7 +1211,7 @@ function LanersTab() {
     setSaving(true); setError(null); setSaveMessage(null)
     const { excluded, monetaryExcluded } = computeExclusions(nameMap)
     try {
-      await updateLanerConfig(selectedCompanyId, { excludedLaners: excluded, monetaryExcludedLaners: monetaryExcluded, nameMap })
+      await updateLanerConfig(selectedCompanyId, { excludedLaners: excluded, monetaryExcludedLaners: monetaryExcluded, nameMap, bajaMonetaryOn: [...bajasMonetaryOn] })
       await reloadCompanies()
       setSaveMessage('Configuración guardada. Para ver el cambio en KPIs, abre la empresa y pulsa Actualizar.')
     } catch (e) { setError(e.message) }
@@ -1191,7 +1226,7 @@ function LanersTab() {
     // Auto-save immediately
     const { excluded, monetaryExcluded } = computeExclusions(newMap)
     try {
-      await updateLanerConfig(selectedCompanyId, { excludedLaners: excluded, monetaryExcludedLaners: monetaryExcluded, nameMap: newMap, autoVinculado: true })
+      await updateLanerConfig(selectedCompanyId, { excludedLaners: excluded, monetaryExcludedLaners: monetaryExcluded, nameMap: newMap, autoVinculado: true, bajaMonetaryOn: [...bajasMonetaryOn] })
       await reloadCompanies()
     } catch (e) { setError(e.message) }
   }
@@ -1219,7 +1254,7 @@ function LanersTab() {
       {loading && <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Cargando desde Airtable y hoja...</p>}
 
       {!loading && companyLeiners.length > 0 && (
-        <div className="space-y-4">
+        <div className="space-y-8">
           {/* Sheet tabs + auto-vincular */}
           {hasMultipleSheets && (
             <div className="flex items-center gap-3">
@@ -1275,7 +1310,7 @@ function LanersTab() {
                   <tbody>
                     {/* LEINNers 3º */}
                     {active.map((l, i) => (
-                      <tr key={l.id} style={{ borderBottom: '1px solid var(--border-subtle)', background: i % 2 === 0 ? 'var(--surface)' : 'var(--surface-raised)' }}>
+                      <tr key={l.id} style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--surface)' }}>
                         <td className="px-4 py-2.5">
                           <div className="flex items-center gap-2">
                             <UserCheck size={13} style={{ color: '#16a34a', flexShrink: 0 }} />
@@ -1297,68 +1332,77 @@ function LanersTab() {
             )
           })()}
 
-          {(bajas.length > 0 || unlinked.length > 0) && (
+          {bajas.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-sm font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>BAJAS</h3>
-              <div className="text-xs rounded-lg px-3 py-2" style={{ background: '#FEF9EC', color: '#92400E', border: '1px solid #FDE68A' }}>
-                LPs/BPs/OBVs nunca cuentan. Facturación/Beneficio es opcional para las filas que vienen solo de hoja.
-              </div>
+              <h3 className="text-sm font-medium flex items-baseline gap-2" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>
+                Bajas en Airtable
+                <span className="text-xs font-normal" style={{ color: 'var(--text-muted)', fontFamily: 'inherit' }}>(LPs/BPs/OBVs nunca cuentan · vincula a la hoja para decidir si su Facturación/Beneficio cuenta)</span>
+              </h3>
               <div className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)' }}>
                 <table className="w-full text-sm" style={{ borderCollapse: 'collapse' }}>
                   <thead>
                     <tr style={{ background: 'var(--surface-raised)', borderBottom: '1px solid var(--border)' }}>
-                      <th className="text-left px-4 py-2.5 text-xs font-medium" style={{ color: 'var(--text-muted)', width: '45%' }}>Nombre en Airtable</th>
-                      <th className="text-left px-4 py-2.5 text-xs font-medium" style={{ color: 'var(--text-muted)', width: '55%' }}>
+                      <th className="text-left px-4 py-2.5 text-xs font-medium" style={{ color: 'var(--text-muted)', width: '35%' }}>Nombre en Airtable</th>
+                      <th className="text-left px-4 py-2.5 text-xs font-medium" style={{ color: 'var(--text-muted)', width: '50%' }}>
                         {hasMultipleSheets ? (sheetsConfig[selectedSheetIndex]?.sheet_name || `Hoja ${selectedSheetIndex + 1}`) : 'Hoja KPI'}
                       </th>
+                      <th className="text-center px-4 py-2.5 text-xs font-medium whitespace-nowrap" style={{ color: 'var(--text-muted)', width: '15%' }}>¿Contar Fact/Ben?</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {bajas.map((l, i) => (
-                      <tr key={l.id} style={{ borderBottom: '1px solid var(--border-subtle)', background: i % 2 === 0 ? 'var(--surface)' : 'var(--surface-raised)' }}>
-                        <td className="px-4 py-2.5">
-                          <div className="flex items-center gap-2">
-                            <UserX size={13} style={{ color: '#B45309', flexShrink: 0 }} />
-                            <span style={{ color: 'var(--text-muted)' }}>{l.fullName}</span>
-                            <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--surface)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
-                              {l.company ? (l.status || 'Baja') : 'Sin empresa'}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <Sel value={currentSheetMap[l.fullName] || ''} onChange={e => setMap(l.fullName, e.target.value)}>
-                            <option value="">Sin vincular</option>
-                            {getAvailableOptions(l.fullName).map(n => <option key={n} value={n}>{n}</option>)}
-                          </Sel>
-                        </td>
-                      </tr>
-                    ))}
-                    {unlinked.map((n, i) => (
-                      <tr key={n} style={{ borderBottom: '1px solid var(--border-subtle)', background: (bajas.length + i) % 2 === 0 ? 'var(--surface)' : 'var(--surface-raised)' }}>
-                        <td className="px-4 py-2.5">
-                          <div className="flex items-center gap-2">
-                            <UserX size={13} style={{ color: '#B45309', flexShrink: 0 }} />
-                            <span style={{ color: 'var(--text-muted)' }}>{n}</span>
-                            <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--surface)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
-                              Solo en hoja
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-2.5 text-right">
-                          <button onClick={() => setMonetaryIncluded(prev => {
-                            const next = new Set(prev); next.has(n) ? next.delete(n) : next.add(n); return next
-                          })}
-                            className="text-xs px-2.5 py-1 rounded-lg transition-colors"
-                            style={monetaryIncluded.has(n)
-                              ? { background: '#DCFCE7', color: '#166534', border: '1px solid #86EFAC' }
-                              : { background: 'var(--surface-raised)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}>
-                            {monetaryIncluded.has(n) ? '✓ Cuenta Facturación/Beneficio' : 'No cuenta nada'}
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {bajas.map((l, i) => {
+                      const mapped = currentSheetMap[l.fullName]
+                      const moneyOn = bajasMonetaryOn.has(l.fullName)
+                      return (
+                        <tr key={l.id} style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--surface)' }}>
+                          <td className="px-4 py-2.5">
+                            <div className="flex items-center gap-2">
+                              <UserX size={13} style={{ color: '#B45309', flexShrink: 0 }} />
+                              <span style={{ color: 'var(--text-muted)' }}>{l.fullName}</span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <Sel value={mapped || ''} onChange={e => setMap(l.fullName, e.target.value)}>
+                              <option value="">Sin vincular</option>
+                              {getAvailableOptions(l.fullName).map(n => <option key={n} value={n}>{n}</option>)}
+                            </Sel>
+                          </td>
+                          <td className="px-4 py-2.5 text-center">
+                            {mapped && (
+                              <input
+                                type="checkbox"
+                                checked={moneyOn}
+                                onChange={() => setBajasMonetaryOn(prev => {
+                                  const next = new Set(prev)
+                                  next.has(l.fullName) ? next.delete(l.fullName) : next.add(l.fullName)
+                                  return next
+                                })}
+                                className="w-4 h-4 cursor-pointer"
+                                style={{ accentColor: '#16a34a' }}
+                              />
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
+              </div>
+            </div>
+          )}
+
+          {unlinked.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-sm font-medium flex items-baseline gap-2" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>
+                Solo en hoja
+                <span className="text-xs font-normal" style={{ color: 'var(--text-muted)', fontFamily: 'inherit' }}>(nombres en la hoja KPI sin registro en Airtable)</span>
+              </h3>
+              <div className="space-y-1">
+                {unlinked.map(n => (
+                  <div key={n} className="px-3 py-2 rounded-lg" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+                    <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{n}</span>
+                  </div>
+                ))}
               </div>
             </div>
           )}

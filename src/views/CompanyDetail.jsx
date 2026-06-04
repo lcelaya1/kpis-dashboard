@@ -8,7 +8,31 @@ import { useLiveData, useSnapshot } from '../hooks/useLiveData'
 import { upsertSnapshot, setSnapshotLocked } from '../lib/db'
 import { fetchCompanyLiveData } from '../lib/sheets'
 import KpiCard from '../components/KpiCard'
-import { KPI_KEYS, KPI_LABELS, KPI_FORMAT, AUDIT_TYPES, AUDIT_LABELS, ACTIVE_COHORT_YEAR, pctColor, formatValue } from '../lib/constants'
+import { KPI_KEYS, KPI_LABELS, KPI_FORMAT, AUDIT_TYPES, AUDIT_LABELS, AUDIT_LETTERS, AUDIT_PERIODS_BY_COHORT, DEFAULT_AUDIT_PERIODS, ACTIVE_COHORT_YEAR, pctColor, formatValue } from '../lib/constants'
+
+function computeBajasCount(company) {
+  if (!company) return 0
+  const excludedSet = new Set((company.excluded_laners || []).map(n => n.toLowerCase()))
+  const nameMap = company.laner_name_map || {}
+  const allMappedSheetNames = new Set(
+    Object.values(nameMap)
+      .flatMap(m => typeof m === 'object' && m !== null ? Object.values(m) : [m])
+      .filter(Boolean)
+      .map(n => n.toLowerCase())
+  )
+  return [...excludedSet].filter(n => allMappedSheetNames.has(n)).length
+}
+
+function computeActiveLanersCount(company) {
+  if (!company) return 0
+  const excludedSet = new Set((company.excluded_laners || []).map(n => n.toLowerCase()))
+  const nameMap = company.laner_name_map || {}
+  const allMappedSheetNames = Object.values(nameMap)
+    .flatMap(m => typeof m === 'object' && m !== null ? Object.values(m) : [m])
+    .filter(Boolean)
+    .map(n => n.toLowerCase())
+  return allMappedSheetNames.filter(n => !excludedSet.has(n)).length
+}
 
 function formatCountdown(targetDate, now) {
   const diff = targetDate.getTime() - now.getTime()
@@ -151,12 +175,12 @@ function SnapshotView({ companyId, snapshotLabel, company, scheduledAt }) {
         )}
       </div>
       {captureError && <p className="text-xs" style={{ color: '#991B1B' }}>{captureError}</p>}
-      <KpiDataView companyKpis={data.company_kpis} lanersKpis={filteredLaners} />
+      <KpiDataView companyKpis={data.company_kpis} lanersKpis={filteredLaners} bajasCount={computeBajasCount(company)} />
     </div>
   )
 }
 
-function LanerTable({ laners }) {
+function LanerTable({ laners, bajaLaners = [] }) {
   const [sortKey, setSortKey] = useState('name')
   const [sortDir, setSortDir] = useState('asc')
 
@@ -165,13 +189,16 @@ function LanerTable({ laners }) {
     else { setSortKey(k); setSortDir('desc') }
   }
 
-  const sorted = [...laners].sort((a, b) => {
-    let av = sortKey === 'name' ? a.name : (a[sortKey]?.pct ?? -1)
-    let bv = sortKey === 'name' ? b.name : (b[sortKey]?.pct ?? -1)
-    if (av < bv) return sortDir === 'asc' ? -1 : 1
-    if (av > bv) return sortDir === 'asc' ? 1 : -1
-    return 0
-  })
+  const sorted = [
+    ...[...laners].sort((a, b) => {
+      let av = sortKey === 'name' ? a.name : (a[sortKey]?.pct ?? -1)
+      let bv = sortKey === 'name' ? b.name : (b[sortKey]?.pct ?? -1)
+      if (av < bv) return sortDir === 'asc' ? -1 : 1
+      if (av > bv) return sortDir === 'asc' ? 1 : -1
+      return 0
+    }).map(l => ({ ...l, isBaja: false })),
+    ...bajaLaners.map(l => ({ ...l, isBaja: true })),
+  ]
 
   const SortIcon = ({ k }) => {
     if (sortKey !== k) return null
@@ -197,6 +224,29 @@ function LanerTable({ laners }) {
         </thead>
         <tbody style={{ background: 'var(--surface)' }}>
           {sorted.map((laner, i) => {
+            if (laner.isBaja) {
+              return (
+                <tr key={i} style={{ borderBottom: '1px solid var(--border-subtle)', background: '#FEF2F2' }}>
+                  <td className="px-5 py-3 font-medium" style={{ color: '#991B1B' }}>{laner.name}</td>
+                  {KPI_KEYS.map((k) => {
+                    const isMonetary = k === 'facturacion' || k === 'beneficio'
+                    const kpi = isMonetary ? laner[k] : null
+                    if (!kpi) return (
+                      <Fragment key={k}>
+                        <td className="px-3 py-3 w-px" colSpan={2} />
+                      </Fragment>
+                    )
+                    return (
+                      <Fragment key={k}>
+                        <td className="px-3 py-3 w-px text-left whitespace-nowrap" colSpan={2}>
+                          <span style={{ color: '#991B1B' }}>{formatValue(kpi.value, KPI_FORMAT[k])}</span>
+                        </td>
+                      </Fragment>
+                    )
+                  })}
+                </tr>
+              )
+            }
             const allDone = KPI_KEYS.every(k => (laner[k]?.pct ?? 0) >= 100)
             return (
               <tr key={i} style={{
@@ -209,14 +259,12 @@ function LanerTable({ laners }) {
                 </td>
                 {KPI_KEYS.map((k) => {
                   const kpi = laner[k]
-                  if (!kpi) {
-                    return (
-                      <Fragment key={k}>
-                        <td className="px-3 py-3 w-px text-left whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>—</td>
-                        <td className="pl-2 pr-6 py-3 whitespace-nowrap text-left" style={{ color: 'var(--text-muted)' }}>—</td>
-                      </Fragment>
-                    )
-                  }
+                  if (!kpi) return (
+                    <Fragment key={k}>
+                      <td className="px-3 py-3 w-px text-left whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>—</td>
+                      <td className="pl-2 pr-6 py-3 whitespace-nowrap text-left" style={{ color: 'var(--text-muted)' }}>—</td>
+                    </Fragment>
+                  )
                   return (
                     <Fragment key={k}>
                       <td className="px-3 py-3 w-px text-left align-top whitespace-nowrap">
@@ -237,7 +285,23 @@ function LanerTable({ laners }) {
   )
 }
 
-function KpiDataView({ companyKpis, lanersKpis }) {
+function LanersCountCard({ active, bajas }) {
+  return (
+    <div className="rounded-2xl p-4 flex flex-col gap-3" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+      <div className="space-y-1">
+        <p className="text-xs uppercase tracking-widest" style={{ color: 'var(--text-muted)', letterSpacing: '0.08em' }}>LEINNers</p>
+        <p className="text-xl font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{active}</p>
+      </div>
+      <div style={{ borderTop: '1px solid var(--border)' }} />
+      <div className="space-y-1">
+        <p className="text-xs uppercase tracking-widest" style={{ color: 'var(--text-muted)', letterSpacing: '0.08em' }}>Bajas</p>
+        <p className="text-xl font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{bajas}</p>
+      </div>
+    </div>
+  )
+}
+
+function KpiDataView({ companyKpis, lanersKpis, bajaLaners = [], bajasCount = 0 }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -245,18 +309,36 @@ function KpiDataView({ companyKpis, lanersKpis }) {
           <KpiCard key={k} label={KPI_LABELS[k]} kpi={companyKpis?.[k]} />
         ))}
       </div>
-      {lanersKpis && lanersKpis.length > 0 && (
+      {(lanersKpis?.length > 0 || bajaLaners?.length > 0) && (
         <div>
           <h3 className="text-sm font-medium mb-3" style={{ color: 'var(--text-secondary)' }}>LEINNers</h3>
-          <LanerTable laners={lanersKpis} />
+          <LanerTable laners={lanersKpis || []} bajaLaners={bajaLaners} />
         </div>
       )}
     </div>
   )
 }
 
-function LiveView({ company }) {
+function KpiProgressBar({ completed, total }) {
+  if (!total) return null
+  const pct = Math.round((completed / total) * 100)
+  return (
+    <div className="flex flex-col gap-1.5" style={{ minWidth: 120 }}>
+      <div className="rounded-full overflow-hidden" style={{ height: 6, background: 'var(--border)' }}>
+        <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: '#16a34a' }} />
+      </div>
+      <span className="text-xs font-medium" style={{ color: '#16a34a' }}>{completed}/{total}</span>
+    </div>
+  )
+}
+
+function LiveView({ company, onData }) {
   const { data, loading, error, lastUpdated, configChanged, refresh } = useLiveData(company)
+
+  useEffect(() => {
+    if (data && onData) onData(data.laners || [])
+  }, [data])
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -275,57 +357,76 @@ function LiveView({ company }) {
           La configuración de LEINNers ha cambiado. Pulsa Actualizar para recalcular estos KPIs con la nueva configuración.
         </div>
       )}
-      {error && <div className="rounded-lg p-3 text-sm" style={{ background: '#FEF2F2', color: '#991B1B', border: '1px solid #FECACA' }}>{error}</div>}
       {loading && <p className="text-sm py-8 text-center" style={{ color: 'var(--text-muted)' }}>Cargando datos live...</p>}
-      {!loading && !data && !error && <p className="text-sm py-8 text-center" style={{ color: 'var(--text-muted)' }}>Sin datos configurados</p>}
-      {data && <KpiDataView companyKpis={data.company} lanersKpis={data.laners} />}
+      {!loading && (error || !data) && (
+        <div className="rounded-xl p-8 text-center space-y-2" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+          <p className="text-sm font-medium" style={{ color: 'var(--text-secondary)', fontFamily: 'Lora, serif' }}>Sin datos disponibles</p>
+          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+            Esta empresa no tiene datos configurados todavía. Ve a <strong>Admin → Empresas</strong> para vincular su hoja de KPIs.
+          </p>
+        </div>
+      )}
+      {data && <KpiDataView companyKpis={data.company} lanersKpis={data.laners} bajaLaners={data.bajaLaners || []} bajasCount={computeBajasCount(company)} />}
     </div>
   )
 }
 
-function AuditSection({ companyId, audits, onRefresh }) {
+function AuditSection({ companyId, company, audits, onRefresh }) {
+  const periods = AUDIT_PERIODS_BY_COHORT[company?.cohort] || DEFAULT_AUDIT_PERIODS
+
   const auditMap = {}
-  for (const a of audits) auditMap[a.audit_type] = a
+  for (const a of audits) {
+    const k = a.period ? `${a.audit_type}_${a.period}` : a.audit_type
+    auditMap[k] = a.result
+  }
 
   const RESULTS = ['apto', 'no_apto', 'pendiente']
   const RESULT_LABELS = { apto: 'Apto', no_apto: 'No apto', pendiente: 'Pendiente' }
   const RESULT_ACTIVE = {
-    apto: { background: '#DCFCE7', color: '#166534', border: '1px solid #86EFAC' },
-    no_apto: { background: '#FEE2E2', color: '#991B1B', border: '1px solid #FCA5A5' },
+    apto:      { background: '#DCFCE7', color: '#166534', border: '1px solid #86EFAC' },
+    no_apto:   { background: '#FEE2E2', color: '#991B1B', border: '1px solid #FCA5A5' },
     pendiente: { background: 'var(--surface-raised)', color: 'var(--text-secondary)', border: '1px solid var(--border)' },
   }
 
-  async function change(type, result) {
-    await updateAudit(companyId, type, result)
+  async function change(type, period, result) {
+    await updateAudit(companyId, type, result, '', period)
     onRefresh()
   }
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      {AUDIT_TYPES.map((type) => {
-        const result = auditMap[type]?.result || 'pendiente'
-        const isNoApto = result === 'no_apto'
-        return (
-          <div key={type} className="rounded-xl p-4" style={{ background: 'var(--surface)', border: isNoApto ? '1px solid #FECACA' : '1px solid var(--border)' }}>
-            <p className="text-sm font-medium mb-3" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{AUDIT_LABELS[type]}</p>
-            <div className="flex flex-col gap-1.5">
-              {RESULTS.map((r) => (
-                <button key={r} onClick={() => change(type, r)}
-                  className="text-sm px-3 py-1.5 rounded-lg text-left transition-opacity"
-                  style={result === r ? RESULT_ACTIVE[r] : { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid transparent' }}>
-                  {RESULT_LABELS[r]}
-                </button>
-              ))}
-            </div>
-            {isNoApto && (
-              <p className="text-xs mt-3 flex items-start gap-1" style={{ color: '#B91C1C' }}>
-                <AlertTriangle size={11} className="mt-0.5 shrink-0" />
-                Deberá repetir esta auditoría en Diciembre para acceder al PFG
-              </p>
-            )}
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+      {periods.map(period => (
+        <div key={period.key}>
+          <p className="text-sm font-medium mb-3" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{period.label}</p>
+          <div className="grid grid-cols-3 gap-3">
+            {AUDIT_TYPES.map(type => {
+              const key = `${type}_${period.key}`
+              const result = auditMap[key] || 'pendiente'
+              const isNoApto = result === 'no_apto'
+              return (
+                <div key={type} className="rounded-xl p-3" style={{ background: 'var(--surface)', border: isNoApto ? '1px solid #FECACA' : '1px solid var(--border)' }}>
+                  <p className="text-xs font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>{AUDIT_LABELS[type]}</p>
+                  <div className="flex flex-col gap-1">
+                    {RESULTS.map(r => (
+                      <button key={r} onClick={() => change(type, period.key, r)}
+                        className="text-xs px-2 py-1 rounded-lg text-left transition-opacity"
+                        style={result === r ? RESULT_ACTIVE[r] : { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid transparent' }}>
+                        {RESULT_LABELS[r]}
+                      </button>
+                    ))}
+                  </div>
+                  {isNoApto && (
+                    <p className="text-xs mt-2 flex items-start gap-1" style={{ color: '#B91C1C' }}>
+                      <AlertTriangle size={10} className="mt-0.5 shrink-0" />
+                      Repetir en siguiente periodo
+                    </p>
+                  )}
+                </div>
+              )
+            })}
           </div>
-        )
-      })}
+        </div>
+      ))}
     </div>
   )
 }
@@ -336,26 +437,94 @@ export default function CompanyDetail() {
   const { snapshotTabs, scheduleMap } = useSnapshotSchedules()
   const { audits, reload: reloadAudits } = useAudits(id)
   const [activeTab, setActiveTab] = useState('live')
+  const [activeLaners, setActiveLaners] = useState([])
 
   if (loading) return <p className="text-center py-20 text-sm" style={{ color: 'var(--text-muted)' }}>Cargando...</p>
   if (!company) return <p className="text-center py-20 text-sm" style={{ color: 'var(--text-muted)' }}>Empresa no encontrada</p>
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-8 space-y-8">
-      <Link to="/" className="flex items-center gap-1.5 text-sm w-fit transition-opacity hover:opacity-70"
-        style={{ color: 'var(--text-secondary)' }}>
-        <ArrowLeft size={14} />
-        Volver
-      </Link>
-
+    <div className="max-w-6xl mx-auto px-6 py-8 space-y-4">
       {/* Header */}
-      <div>
+      <div className="flex items-end justify-between gap-6">
+        <div className="space-y-1">
+          <Link to="/" className="flex items-center gap-1.5 text-sm w-fit transition-opacity hover:opacity-70 mb-10"
+            style={{ color: 'var(--text-secondary)' }}>
+            <ArrowLeft size={14} />
+            Volver
+          </Link>
           <h1 className="text-2xl" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{company.name}</h1>
-          <div className="flex items-center gap-2 mt-1 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{company.lab}</span>
             <span style={{ color: 'var(--text-secondary)' }}>·</span>
             <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{ACTIVE_COHORT_YEAR}</span>
           </div>
+        </div>
+        <div className="flex items-stretch gap-0 flex-shrink-0 rounded-2xl overflow-hidden" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+          {/* LEINNers & Bajas */}
+          <div className="flex gap-5 px-5 py-4">
+            <div>
+              <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>LEINNers</p>
+              <p className="text-2xl font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{computeActiveLanersCount(company)}</p>
+            </div>
+            <div>
+              <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>Bajas</p>
+              <p className="text-2xl font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{computeBajasCount(company)}</p>
+            </div>
+          </div>
+
+          {/* KPIs acabados donut */}
+          {activeLaners.length > 0 && (
+            <>
+              <div style={{ width: 1, background: 'var(--border)' }} />
+              <div className="flex flex-col justify-center px-5 py-4">
+                {(() => {
+                  const cohort = company.cohort || ACTIVE_COHORT_YEAR
+                  const isPostThird = cohort === '4º' || /graduado|🎓/i.test(cohort)
+                  const kpiYear = isPostThird ? '3º' : cohort
+                  return <p className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>KPIs {kpiYear} acabados</p>
+                })()}
+                <KpiProgressBar
+                  completed={activeLaners.filter(l => KPI_KEYS.every(k => (l[k]?.pct ?? 0) >= 100)).length}
+                  total={activeLaners.length}
+                />
+              </div>
+            </>
+          )}
+
+          {/* Auditorías */}
+          <div style={{ width: 1, background: 'var(--border)' }} />
+          <div className="flex gap-4 px-5 py-4 items-start">
+            {(() => {
+              const periods = AUDIT_PERIODS_BY_COHORT[company.cohort] || DEFAULT_AUDIT_PERIODS
+              const auditMap = {}
+              for (const a of audits) {
+                const k = a.period ? `${a.audit_type}_${a.period}` : a.audit_type
+                auditMap[k] = a.result
+              }
+              const styleMap = {
+                apto:      { background: '#DCFCE7', color: '#166534', border: '1px solid #86EFAC' },
+                no_apto:   { background: '#FEE2E2', color: '#991B1B', border: '1px solid #FCA5A5' },
+                pendiente: { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)' },
+              }
+              return periods.map(period => (
+                <div key={period.key} className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{period.label}</span>
+                  <div className="flex gap-1.5">
+                    {AUDIT_TYPES.map(type => {
+                      const result = auditMap[`${type}_${period.key}`] || 'pendiente'
+                      return (
+                        <div key={type} className="flex items-center justify-center rounded-lg font-medium text-xs px-2 py-1.5"
+                          style={styleMap[result]}>
+                          {AUDIT_LETTERS[type]}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))
+            })()}
+          </div>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -374,7 +543,7 @@ export default function CompanyDetail() {
         ))}
       </div>
 
-      {activeTab === 'live' && <LiveView company={company} />}
+      {activeTab === 'live' && <LiveView company={company} onData={setActiveLaners} />}
       {activeTab !== 'live' && (
         <SnapshotView
           companyId={id}
@@ -384,10 +553,6 @@ export default function CompanyDetail() {
         />
       )}
 
-      <div>
-        <h2 className="text-lg mb-4" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>Auditorías</h2>
-        <AuditSection companyId={id} audits={audits} onRefresh={reloadAudits} />
-      </div>
     </div>
   )
 }

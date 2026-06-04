@@ -22,6 +22,23 @@ export const AUDIT_LABELS = {
   legal: 'Legal',
   tecnologica: 'Tecnológica',
 }
+export const AUDIT_LETTERS = {
+  financiera: 'Fiscal',
+  legal: 'Legal',
+  tecnologica: 'Tech',
+}
+// Periods per cohort year: { cohort → [{ key, label }] }
+export const AUDIT_PERIODS_BY_COHORT = {
+  '3º': [
+    { key: 'dic_2025', label: 'Dic 2025' },
+    { key: 'may_2026', label: 'May 2026' },
+  ],
+  '4º': [
+    { key: 'may_2025', label: 'May 2025' },
+    { key: 'dic_2026', label: 'Dic 2026' },
+  ],
+}
+export const DEFAULT_AUDIT_PERIODS = AUDIT_PERIODS_BY_COHORT['3º']
 
 export const KPI_KEYS = ['facturacion', 'beneficio', 'lps', 'bps', 'obvs']
 export const KPI_LABELS = {
@@ -127,7 +144,7 @@ export function pctBgLight(pct) {
 export function formatValue(value, type) {
   if (value == null || value === undefined) return '—'
   if (type === 'currency') {
-    return new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0 }).format(value)
+    return new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
   }
   return value.toLocaleString('es-ES')
 }

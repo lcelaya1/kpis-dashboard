@@ -383,7 +383,18 @@ function applyExclusions(result, excludedLaners, monetaryExcludedLaners = []) {
     obvs: sumKpi('obvs', activeLaners),
   }
 
-  return { company, laners: activeLaners }
+  // Bajas with monetary counting: excluded from activity but included in monetary
+  const activeSet = new Set(activeLaners.map(l => l.name.toLowerCase()))
+  const bajaMonetaryLaners = monetaryLaners
+    .filter(l => !activeSet.has(l.name.toLowerCase()))
+    .map(l => ({
+      name: l.name,
+      facturacion: l.facturacion,
+      beneficio: l.beneficio,
+      isBaja: true,
+    }))
+
+  return { company, laners: activeLaners, bajaLaners: bajaMonetaryLaners }
 }
 
 function applyLanerNameMap(result, lanerNameMap) {
@@ -445,7 +456,22 @@ function applyLanerNameMap(result, lanerNameMap) {
     obvs: withTarget({ value: laners.reduce((sum, l) => sum + (l.obvs?.value || 0), 0) }, 'obvs', laners.length),
   }
 
-  return { company, laners }
+  // Remap bajaLaners sheet names → Airtable names
+  const bajaLaners = (result.bajaLaners || []).map(baja => {
+    const airtableName = inverseMap.get(normName(baja.name))
+    return { ...baja, name: airtableName || baja.name }
+  })
+
+  // Include baja monetary KPIs in company facturacion/beneficio totals
+  const bajaFactTotal = bajaLaners.reduce((sum, l) => sum + (l.facturacion?.value || 0), 0)
+  const bajaBenTotal  = bajaLaners.reduce((sum, l) => sum + (l.beneficio?.value || 0), 0)
+  const companyWithBajas = {
+    ...company,
+    facturacion: withTarget({ value: (company.facturacion?.value || 0) + bajaFactTotal }, 'facturacion', laners.length),
+    beneficio:   withTarget({ value: (company.beneficio?.value   || 0) + bajaBenTotal  }, 'beneficio',   laners.length),
+  }
+
+  return { company: companyWithBajas, laners, bajaLaners }
 }
 
 export async function fetchCompanyLiveData(company) {

@@ -2,20 +2,36 @@ const TOKEN = import.meta.env.VITE_AIRTABLE_TOKEN
 const BASE  = import.meta.env.VITE_AIRTABLE_BASE_ID
 const TABLE = import.meta.env.VITE_AIRTABLE_TABLE_ID
 
-const STATUS_FIELD  = '👁️‍🗨️ IN 25/26...'
-const COMPANY_FIELD = 'NOMBRE TC'
-const ACTIVE_YEAR   = '3º'
+const STATUS_FIELD       = '👁️‍🗨️ IN 25/26...'
+const COMPANY_FIELD      = 'NOMBRE TC'
+const COMPANY_ORIG_FIELD = 'TC EVAL COMP. (from NOMBRE TC ORIGEN)'
+const ACTIVE_YEAR        = '3º'
 
 async function fetchPage(offset) {
-  const fields = ['FULL NAME LEINNER', 'Nombre LEINNER', 'NOMBRE TC', 'Email TL/', STATUS_FIELD]
-  const params = fields.map(f => `fields[]=${encodeURIComponent(f)}`).join('&')
-    + '&pageSize=100'
-    + (offset ? `&offset=${encodeURIComponent(offset)}` : '')
+  const params = 'pageSize=100' + (offset ? `&offset=${encodeURIComponent(offset)}` : '')
   const res = await fetch(`https://api.airtable.com/v0/${BASE}/${TABLE}?${params}`, {
     headers: { Authorization: `Bearer ${TOKEN}` },
   })
-  if (!res.ok) throw new Error(`Airtable error ${res.status}`)
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(`Airtable error ${res.status}: ${body?.error?.message || ''}`)
+  }
   return res.json()
+}
+
+async function fetchAllPages() {
+  const records = []
+  let offset
+  do {
+    const page = await fetchPage(offset)
+    records.push(...page.records)
+    offset = page.offset
+  } while (offset)
+  if (records[0]) {
+    const tcFields = Object.keys(records[0].fields).filter(k => k.toLowerCase().includes('tc') || k.toLowerCase().includes('comp') || k.toLowerCase().includes('eval'))
+    console.log('[Airtable] TC/COMP/EVAL fields found:', tcFields)
+  }
+  return records
 }
 
 // Strip leading emoji/symbols from company name, e.g. "🟥 GINKKO" → "GINKKO"
@@ -24,13 +40,7 @@ export function cleanCompanyName(raw) {
 }
 
 export async function fetchAllLeiners() {
-  const records = []
-  let offset
-  do {
-    const page = await fetchPage(offset)
-    records.push(...page.records)
-    offset = page.offset
-  } while (offset)
+  const records = await fetchAllPages()
 
   return records
     .filter(r => {
@@ -40,12 +50,15 @@ export async function fetchAllLeiners() {
     .map(r => {
       const f = r.fields
       const tcRaw = Array.isArray(f[COMPANY_FIELD]) ? f[COMPANY_FIELD][0] : (f[COMPANY_FIELD] || '')
+      const tcOrigenRaw = Array.isArray(f[COMPANY_ORIG_FIELD]) ? f[COMPANY_ORIG_FIELD][0] : (f[COMPANY_ORIG_FIELD] || '')
       return {
         id: r.id,
         fullName: f['FULL NAME LEINNER'] || '',
         firstName: f['Nombre LEINNER'] || '',
         company: cleanCompanyName(tcRaw),
         companyRaw: tcRaw,
+        companyOrigen: cleanCompanyName(tcOrigenRaw),
+        companyOrigenRaw: tcOrigenRaw,
         email: f['Email TL/'] || '',
         isBaja: false,
       }
@@ -55,18 +68,13 @@ export async function fetchAllLeiners() {
 
 // Fetches all leiners for a company including bajas (any non-3º status that still has a company assigned)
 export async function fetchAllLeinersWithBajas() {
-  const records = []
-  let offset
-  do {
-    const page = await fetchPage(offset)
-    records.push(...page.records)
-    offset = page.offset
-  } while (offset)
+  const records = await fetchAllPages()
 
   return records
     .map(r => {
       const f = r.fields
       const tcRaw = Array.isArray(f[COMPANY_FIELD]) ? f[COMPANY_FIELD][0] : (f[COMPANY_FIELD] || '')
+      const tcOrigenRaw = Array.isArray(f[COMPANY_ORIG_FIELD]) ? f[COMPANY_ORIG_FIELD][0] : (f[COMPANY_ORIG_FIELD] || '')
       const status = Array.isArray(f[STATUS_FIELD]) ? f[STATUS_FIELD][0] : (f[STATUS_FIELD] || '')
       const isActive = status === ACTIVE_YEAR
       return {
@@ -75,6 +83,8 @@ export async function fetchAllLeinersWithBajas() {
         firstName: f['Nombre LEINNER'] || '',
         company: cleanCompanyName(tcRaw),
         companyRaw: tcRaw,
+        companyOrigen: cleanCompanyName(tcOrigenRaw),
+        companyOrigenRaw: tcOrigenRaw,
         email: f['Email TL/'] || '',
         status,
         isBaja: !isActive,

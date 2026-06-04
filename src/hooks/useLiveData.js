@@ -35,7 +35,7 @@ export function useLiveData(company) {
           const configIsNewer = cachedAt && configUpdatedAt && configUpdatedAt.getTime() > cachedAt.getTime()
 
           if (cachedAt && Date.now() - cachedAt.getTime() < CACHE_TTL) {
-            setData({ company: cached.company_kpis, laners: cached.laners_kpis })
+            setData({ company: cached.company_kpis, laners: cached.laners_kpis, bajaLaners: cached.baja_laners_kpis || [] })
             setLastUpdated(cachedAt)
             setConfigChanged(Boolean(configIsNewer))
             setLoading(false)
@@ -49,7 +49,7 @@ export function useLiveData(company) {
         setData(result)
         setLastUpdated(new Date())
         setConfigChanged(false)
-        await upsertSnapshot(activeCompany.id, 'live_cache', result.company, result.laners, activeCompany.data_mode)
+        await upsertSnapshot(activeCompany.id, 'live_cache', result.company, result.laners, activeCompany.data_mode, result.bajaLaners || [])
       }
     } catch (e) {
       setError(e.message)
