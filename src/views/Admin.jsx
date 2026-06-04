@@ -511,7 +511,7 @@ function colIndexToLetter(idx) {
   return result
 }
 
-function InteractiveSheetTable({ spreadsheetId, sheetName, entry, onChange }) {
+function InteractiveSheetTable({ spreadsheetId, sheetName, entry, onChange, companyTotalMode = false }) {
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(false)
   const [activeKpi, setActiveKpi] = useState(null) // which KPI is armed for painting
@@ -605,7 +605,7 @@ function InteractiveSheetTable({ spreadsheetId, sheetName, entry, onChange }) {
           {activeKpi ? `"${activeKpiDef.label}" seleccionado — arrastra las celdas en la hoja` : '1. Elige qué quieres marcar · 2. Arrastra las celdas en la hoja'}
         </p>
         <div className="flex flex-wrap gap-1.5">
-          {KPI_COLS.map(k => {
+          {KPI_COLS.filter(k => companyTotalMode ? k.key !== 'name_col' : true).map(k => {
             const col = entry[k.key]
             const row = entry[k.rowKey]
             const ref = col && row ? `${col}${row}` : null
@@ -796,6 +796,20 @@ function SheetEntry({ entry, onChange, onRemove, index }) {
         </div>
       )}
 
+      {/* Company-total toggle */}
+      {sid && entry.sheet_name && (
+        <label className="flex items-center gap-2 cursor-pointer select-none w-fit">
+          <input
+            type="checkbox"
+            checked={!!entry.is_company_total}
+            onChange={e => upd({ is_company_total: e.target.checked, name_col: e.target.checked ? undefined : entry.name_col })}
+          />
+          <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+            KPI de empresa — dividir entre todos los LEINNers
+          </span>
+        </label>
+      )}
+
       {/* Interactive sheet table with KPI tool selector */}
       {sid && entry.sheet_name && (
         <InteractiveSheetTable
@@ -803,6 +817,7 @@ function SheetEntry({ entry, onChange, onRemove, index }) {
           sheetName={entry.sheet_name}
           entry={entry}
           onChange={upd}
+          companyTotalMode={!!entry.is_company_total}
         />
       )}
     </div>
@@ -833,10 +848,10 @@ function CompaniesTab() {
     try {
       const currentCompany = companies.find(c => c.id === editing)
       const configuredSheets = (form.sheets_config || []).filter(s => s.spreadsheet_id && s.sheet_name)
-      const validSheets = configuredSheets.filter(s => s.name_col)
+      const validSheets = configuredSheets.filter(s => s.name_col || s.is_company_total)
 
       if (configuredSheets.length > 0 && validSheets.length === 0) {
-        setSaveError('Asigna la columna "Nombres *" en cada hoja antes de guardar.')
+        setSaveError('Asigna la columna "Nombres *" en cada hoja (o activa "KPI de empresa") antes de guardar.')
         setSaving(false)
         return
       }

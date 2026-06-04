@@ -96,6 +96,8 @@ export async function getSheets(spreadsheetId) {
 // Parse multiple sheets with visual column mapping and merge laners by name
 export async function parseMappedSheets(sheetsConfig) {
   const lanerMap = {}
+  const companyTotals = { facturacion: 0, beneficio: 0, lps: 0, bps: 0, obvs: 0 }
+  let hasCompanyTotal = false
   const KPI_KEYS = ['facturacion', 'beneficio', 'lps', 'bps', 'obvs']
   const colMap = {
     facturacion: 'facturacion_col',
@@ -106,7 +108,31 @@ export async function parseMappedSheets(sheetsConfig) {
   }
 
   for (const cfg of (sheetsConfig || [])) {
-    if (!cfg.spreadsheet_id || !cfg.sheet_name || !cfg.name_col) continue
+    if (!cfg.spreadsheet_id || !cfg.sheet_name) continue
+
+    // ── Company-total mode: single row of totals, divide among all leiners later ──
+    if (cfg.is_company_total) {
+      hasCompanyTotal = true
+      let rows
+      try { rows = await getSheetRange(cfg.spreadsheet_id, cfg.sheet_name) }
+      catch { continue }
+      if (!rows?.length) continue
+      const dataRowIdx = Math.max(0, (cfg.first_data_row || 2) - 1)
+      const row = rows[dataRowIdx]
+      if (!row) continue
+      const kpiIdx = Object.fromEntries(
+        KPI_KEYS.map(k => [k, cfg[colMap[k]] ? colToIndex(cfg[colMap[k]]) : -1])
+      )
+      for (const k of KPI_KEYS) {
+        const idx = kpiIdx[k]
+        if (idx >= 0 && idx < row.length) {
+          companyTotals[k] += parseSpanishNumber(row[idx] || '')
+        }
+      }
+      continue
+    }
+
+    if (!cfg.name_col) continue
     let rows
     try { rows = await getSheetRange(cfg.spreadsheet_id, cfg.sheet_name) }
     catch { continue }
@@ -154,7 +180,7 @@ export async function parseMappedSheets(sheetsConfig) {
     return [k, { value: total, target, pct: target ? Math.round((total / target) * 100) : 0 }]
   }))
 
-  return { company, laners }
+  return { company, laners, companyTotals: hasCompanyTotal ? companyTotals : null }
 }
 
 export async function getSheetRange(spreadsheetId, sheetName, range) {
@@ -457,14 +483,28 @@ function applyLanerNameMap(result, lanerNameMap) {
 
   if (!mappedCount) return result
 
-  const laners = Array.from(mergedLaners.entries()).map(([name, kpis]) => ({
+  let laners = Array.from(mergedLaners.entries()).map(([name, kpis]) => ({
     name,
     ...applyIndividualTargets(kpis),
   }))
 
+  // Distribute company-level totals equally among all mapped leiners
+  const ct = result.companyTotals
+  if (ct && laners.length > 0) {
+    const n = laners.length
+    laners = laners.map(l => ({
+      ...l,
+      facturacion: applyIndividualTargets({ facturacion: { value: (l.facturacion?.value || 0) + ct.facturacion / n } }).facturacion,
+      beneficio:   applyIndividualTargets({ beneficio:   { value: (l.beneficio?.value   || 0) + ct.beneficio   / n } }).beneficio,
+      lps:  ct.lps  ? applyIndividualTargets({ lps:  { value: (l.lps?.value  || 0) + ct.lps  / n } }).lps  : l.lps,
+      bps:  ct.bps  ? applyIndividualTargets({ bps:  { value: (l.bps?.value  || 0) + ct.bps  / n } }).bps  : l.bps,
+      obvs: ct.obvs ? applyIndividualTargets({ obvs: { value: (l.obvs?.value || 0) + ct.obvs / n } }).obvs : l.obvs,
+    }))
+  }
+
   const company = {
-    facturacion: withTarget({ value: laners.reduce((sum, l) => sum + (l.facturacion?.value || 0), 0) }, 'facturacion', laners.length),
-    beneficio: withTarget({ value: laners.reduce((sum, l) => sum + (l.beneficio?.value || 0), 0) }, 'beneficio', laners.length),
+    facturacion: withTarget({ value: laners.reduce((sum, l) => sum + (l.facturacion?.value || 0), 0) + (ct?.facturacion && laners.length === 0 ? ct.facturacion : 0) }, 'facturacion', laners.length),
+    beneficio: withTarget({ value: laners.reduce((sum, l) => sum + (l.beneficio?.value || 0), 0) + (ct?.beneficio && laners.length === 0 ? ct.beneficio : 0) }, 'beneficio', laners.length),
     lps: withTarget({ value: laners.reduce((sum, l) => sum + (l.lps?.value || 0), 0) }, 'lps', laners.length),
     bps: withTarget({ value: laners.reduce((sum, l) => sum + (l.bps?.value || 0), 0) }, 'bps', laners.length),
     obvs: withTarget({ value: laners.reduce((sum, l) => sum + (l.obvs?.value || 0), 0) }, 'obvs', laners.length),
