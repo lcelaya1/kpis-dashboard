@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Download, RefreshCw, CheckCircle, XCircle, Clock, MinusCircle } from 'lucide-react'
+import { Download, RefreshCw } from 'lucide-react'
 import { useCompanies } from '../hooks/useCompanies'
 import { fetchAuditSheetData, getCompanyAudits } from '../lib/auditSheet'
 
@@ -21,12 +21,6 @@ const RESULT_STYLES = {
   pendiente:    { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)' },
 }
 const RESULT_LABELS  = { apto: 'Apto', no_apto: 'No apto', no_realizada: 'No realizada', pendiente: 'Pendiente' }
-const RESULT_ICONS   = {
-  apto:         <CheckCircle size={10} />,
-  no_apto:      <XCircle size={10} />,
-  no_realizada: <MinusCircle size={10} />,
-  pendiente:    <Clock size={10} />,
-}
 
 const LAB_DOT = { Barcelona: '#2563eb', Madrid: '#ea580c', Málaga: '#059669' }
 
@@ -196,8 +190,7 @@ export default function Audits() {
                     return (
                       <td key={`${p.key}-${t.key}`} className="px-2 py-2.5 text-center"
                         style={{ borderRight: (ti === TYPES.length - 1 && pi < PERIODS.length - 1) ? '1px solid var(--border)' : 'none' }}>
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium" style={s}>
-                          {RESULT_ICONS[r]}
+                        <span className="inline-block px-2 py-1 rounded-full text-xs font-medium" style={s}>
                           {RESULT_LABELS[r]}
                         </span>
                       </td>
