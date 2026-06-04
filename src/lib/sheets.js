@@ -40,7 +40,16 @@ const BASE = 'https://sheets.googleapis.com/v4/spreadsheets'
 
 export function parseSpanishNumber(str) {
   if (!str || str === '-' || str === '- €' || str === '- ' || str.trim() === '') return 0
-  return parseFloat(str.replace(/[€\s]/g, '').replace(/\./g, '').replace(',', '.')) || 0
+  const clean = str.replace(/[€\s]/g, '')
+  const lastDot   = clean.lastIndexOf('.')
+  const lastComma = clean.lastIndexOf(',')
+  if (lastDot > lastComma) {
+    // American format: 1,234.56 — remove commas, keep dot
+    return parseFloat(clean.replace(/,/g, '')) || 0
+  } else {
+    // Spanish format: 1.234,56 — remove dots, replace comma with dot
+    return parseFloat(clean.replace(/\./g, '').replace(',', '.')) || 0
+  }
 }
 
 function normName(str) {
