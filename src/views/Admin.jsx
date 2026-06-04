@@ -490,7 +490,7 @@ function SnapshotSchedulesTab() {
 const KPI_COLS = [
   { key: 'name_col',        rowKey: 'name_row',        label: 'Nombres',          required: true,  color: '#DBEAFE', text: '#1D4ED8' },
   { key: 'facturacion_col', rowKey: 'facturacion_row', label: 'Facturación',      required: false, color: '#DCFCE7', text: '#16A34A' },
-  { key: 'beneficio_col',   rowKey: 'beneficio_row',   label: 'Beneficio/Margen', required: false, color: '#CCFBF1', text: '#0F766E' },
+  { key: 'beneficio_col',   rowKey: 'beneficio_row',   label: 'Beneficio', required: false, color: '#CCFBF1', text: '#0F766E' },
   { key: 'lps_col',         rowKey: 'lps_row',         label: 'LPs',              required: false, color: '#FEF3C7', text: '#92400E' },
   { key: 'bps_col',         rowKey: 'bps_row',         label: 'BPs',              required: false, color: '#FED7AA', text: '#9A3412' },
   { key: 'obvs_col',        rowKey: 'obvs_row',        label: 'OBVs',             required: false, color: '#F3E8FF', text: '#6B21A8' },
