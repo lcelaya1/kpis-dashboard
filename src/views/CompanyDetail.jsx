@@ -3,13 +3,13 @@ import { useParams, Link } from 'react-router-dom'
 import { ArrowLeft, RefreshCw, AlertTriangle, ChevronUp, ChevronDown, Camera, Lock, LockOpen } from 'lucide-react'
 import { useCompany } from '../hooks/useCompanies'
 import { useSnapshotSchedules } from '../hooks/useSnapshotSchedules'
-import { useAudits, updateAudit } from '../hooks/useAudits'
 import { useLiveData, useSnapshot } from '../hooks/useLiveData'
 import { upsertSnapshot, setSnapshotLocked } from '../lib/db'
 import { fetchCompanyLiveData } from '../lib/sheets'
 import { fetchAllLeinersWithBajas } from '../lib/airtable'
+import { fetchAuditSheetData, getCompanyAudits } from '../lib/auditSheet'
 import KpiCard from '../components/KpiCard'
-import { KPI_KEYS, KPI_LABELS, KPI_FORMAT, AUDIT_TYPES, AUDIT_LABELS, AUDIT_LETTERS, AUDIT_PERIODS_BY_COHORT, DEFAULT_AUDIT_PERIODS, ACTIVE_COHORT_YEAR, pctColor, formatValue } from '../lib/constants'
+import { KPI_KEYS, KPI_LABELS, KPI_FORMAT, ACTIVE_COHORT_YEAR, pctColor, formatValue } from '../lib/constants'
 
 
 function computeActiveLanersCount(company) {
@@ -362,56 +362,44 @@ function LiveView({ company, onData, bajasCount = 0 }) {
   )
 }
 
-function AuditSection({ companyId, company, audits, onRefresh }) {
-  const periods = AUDIT_PERIODS_BY_COHORT[company?.cohort] || DEFAULT_AUDIT_PERIODS
+function AuditHeaderPills({ company }) {
+  const [sheetData, setSheetData] = useState(null)
+  useEffect(() => {
+    fetchAuditSheetData().then(setSheetData).catch(() => {})
+  }, [company?.name])
 
-  const auditMap = {}
-  for (const a of audits) {
-    const k = a.period ? `${a.audit_type}_${a.period}` : a.audit_type
-    auditMap[k] = a.result
+  const companyAudits = getCompanyAudits(sheetData, company?.name)
+  const styleMap = {
+    apto:         { background: '#DCFCE7', color: '#166534', border: '1px solid #86EFAC' },
+    no_apto:      { background: '#FEE2E2', color: '#991B1B', border: '1px solid #FCA5A5' },
+    no_realizada: { background: '#FEF9C3', color: '#854D0E', border: '1px solid #FDE68A' },
+    pendiente:    { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)' },
   }
+  const pillLabels = { legal: 'Legal', finanzas: 'Fiscal', tech: 'Tech' }
+  const periods = [
+    { key: 'may_2025', label: 'May 25' },
+    { key: 'nov_2025', label: 'Nov 25' },
+    { key: 'may_2026', label: 'May 26' },
+  ]
 
-  const RESULTS = ['apto', 'no_apto', 'pendiente']
-  const RESULT_LABELS = { apto: 'Apto', no_apto: 'No apto', pendiente: 'Pendiente' }
-  const RESULT_ACTIVE = {
-    apto:      { background: '#DCFCE7', color: '#166534', border: '1px solid #86EFAC' },
-    no_apto:   { background: '#FEE2E2', color: '#991B1B', border: '1px solid #FCA5A5' },
-    pendiente: { background: 'var(--surface-raised)', color: 'var(--text-secondary)', border: '1px solid var(--border)' },
-  }
-
-  async function change(type, period, result) {
-    await updateAudit(companyId, type, result, '', period)
-    onRefresh()
-  }
+  if (!companyAudits) return (
+    <div className="flex gap-4 px-5 py-4 items-center">
+      <span className="text-xs" style={{ color: 'var(--text-muted)' }}>—</span>
+    </div>
+  )
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+    <div className="flex gap-4 px-5 py-4 items-start">
       {periods.map(period => (
-        <div key={period.key}>
-          <p className="text-sm font-medium mb-3" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{period.label}</p>
-          <div className="grid grid-cols-3 gap-3">
-            {AUDIT_TYPES.map(type => {
-              const key = `${type}_${period.key}`
-              const result = auditMap[key] || 'pendiente'
-              const isNoApto = result === 'no_apto'
+        <div key={period.key} className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{period.label}</span>
+          <div className="flex gap-1.5">
+            {Object.entries(pillLabels).map(([typeKey, label]) => {
+              const result = companyAudits[typeKey]?.[period.key] || 'pendiente'
               return (
-                <div key={type} className="rounded-xl p-3" style={{ background: 'var(--surface)', border: isNoApto ? '1px solid #FECACA' : '1px solid var(--border)' }}>
-                  <p className="text-xs font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>{AUDIT_LABELS[type]}</p>
-                  <div className="flex flex-col gap-1">
-                    {RESULTS.map(r => (
-                      <button key={r} onClick={() => change(type, period.key, r)}
-                        className="text-xs px-2 py-1 rounded-lg text-left transition-opacity"
-                        style={result === r ? RESULT_ACTIVE[r] : { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid transparent' }}>
-                        {RESULT_LABELS[r]}
-                      </button>
-                    ))}
-                  </div>
-                  {isNoApto && (
-                    <p className="text-xs mt-2 flex items-start gap-1" style={{ color: '#B91C1C' }}>
-                      <AlertTriangle size={10} className="mt-0.5 shrink-0" />
-                      Repetir en siguiente periodo
-                    </p>
-                  )}
+                <div key={typeKey} className="flex items-center justify-center rounded-lg font-medium text-xs px-2 py-1.5"
+                  style={styleMap[result]}>
+                  {label}
                 </div>
               )
             })}
@@ -422,11 +410,107 @@ function AuditSection({ companyId, company, audits, onRefresh }) {
   )
 }
 
+const AUDIT_SHEET_TYPES = [
+  { key: 'legal',    label: 'Legal' },
+  { key: 'finanzas', label: 'Finanzas' },
+  { key: 'tech',     label: 'Tech' },
+]
+const AUDIT_SHEET_PERIODS = [
+  { key: 'may_2025', label: 'May 25' },
+  { key: 'nov_2025', label: 'Nov 25' },
+  { key: 'may_2026', label: 'May 26' },
+]
+const RESULT_STYLE = {
+  apto:        { bg: '#DCFCE7', color: '#166534', border: '#86EFAC', label: 'Apto' },
+  no_apto:     { bg: '#FEE2E2', color: '#991B1B', border: '#FCA5A5', label: 'No apto' },
+  no_realizada:{ bg: '#FEF9C3', color: '#854D0E', border: '#FDE68A', label: 'No realizada' },
+  pendiente:   { bg: 'var(--surface-raised)', color: 'var(--text-muted)', border: 'var(--border)', label: 'Pendiente' },
+}
+
+function AuditSection({ company }) {
+  const [sheetData, setSheetData] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [refreshing, setRefreshing] = useState(false)
+
+  async function load(force = false) {
+    try {
+      if (force) setRefreshing(true)
+      else setLoading(true)
+      const data = await fetchAuditSheetData(force)
+      setSheetData(data)
+      setError(null)
+    } catch (e) {
+      setError('No se pudo cargar los datos de auditorías')
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
+  }
+
+  useEffect(() => { load() }, [])
+
+  const companyAudits = getCompanyAudits(sheetData, company?.name)
+
+  if (loading) return <p className="text-sm py-4" style={{ color: 'var(--text-muted)' }}>Cargando auditorías...</p>
+  if (error) return <p className="text-sm py-4" style={{ color: '#991B1B' }}>{error}</p>
+  if (!companyAudits) return (
+    <p className="text-sm py-4" style={{ color: 'var(--text-muted)' }}>
+      No se encontraron datos de auditoría para <strong>{company?.name}</strong> en la hoja de seguimiento.
+    </p>
+  )
+
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-end">
+        <button onClick={() => load(true)} disabled={refreshing}
+          className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg transition-opacity hover:opacity-70 disabled:opacity-40"
+          style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}>
+          <RefreshCw size={11} className={refreshing ? 'animate-spin' : ''} />
+          {refreshing ? 'Actualizando...' : 'Actualizar desde hoja'}
+        </button>
+      </div>
+
+      {/* Grid: rows = audit types, cols = periods */}
+      <div className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)' }}>
+        <table className="w-full text-sm border-collapse">
+          <thead>
+            <tr style={{ background: 'var(--surface-raised)', borderBottom: '1px solid var(--border)' }}>
+              <th className="text-left px-4 py-2.5 text-xs font-medium" style={{ color: 'var(--text-muted)', width: '30%' }}>Proceso Auditor</th>
+              {AUDIT_SHEET_PERIODS.map(p => (
+                <th key={p.key} className="text-center px-3 py-2.5 text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{p.label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {AUDIT_SHEET_TYPES.map((type, ti) => (
+              <tr key={type.key} style={{ borderBottom: ti < AUDIT_SHEET_TYPES.length - 1 ? '1px solid var(--border)' : 'none', background: ti % 2 === 0 ? 'var(--surface)' : 'var(--surface-raised)' }}>
+                <td className="px-4 py-3 text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{type.label}</td>
+                {AUDIT_SHEET_PERIODS.map(period => {
+                  const result = companyAudits[type.key]?.[period.key] || 'pendiente'
+                  const s = RESULT_STYLE[result] || RESULT_STYLE.pendiente
+                  return (
+                    <td key={period.key} className="px-3 py-3 text-center">
+                      <span className="inline-block text-xs px-2.5 py-1 rounded-full font-medium"
+                        style={{ background: s.bg, color: s.color, border: `1px solid ${s.border}` }}>
+                        {s.label}
+                      </span>
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
 export default function CompanyDetail() {
   const { id } = useParams()
   const { company, loading } = useCompany(id)
   const { snapshotTabs, scheduleMap } = useSnapshotSchedules()
-  const { audits, reload: reloadAudits } = useAudits(id)
   const [activeTab, setActiveTab] = useState('live')
   const [activeLaners, setActiveLaners] = useState([])
   const [bajasCount, setBajasCount] = useState(0)
@@ -497,39 +581,9 @@ export default function CompanyDetail() {
             </>
           )}
 
-          {/* Auditorías */}
+          {/* Auditorías — live from sheet */}
           <div style={{ width: 1, background: 'var(--border)' }} />
-          <div className="flex gap-4 px-5 py-4 items-start">
-            {(() => {
-              const periods = AUDIT_PERIODS_BY_COHORT[company.cohort] || DEFAULT_AUDIT_PERIODS
-              const auditMap = {}
-              for (const a of audits) {
-                const k = a.period ? `${a.audit_type}_${a.period}` : a.audit_type
-                auditMap[k] = a.result
-              }
-              const styleMap = {
-                apto:      { background: '#DCFCE7', color: '#166534', border: '1px solid #86EFAC' },
-                no_apto:   { background: '#FEE2E2', color: '#991B1B', border: '1px solid #FCA5A5' },
-                pendiente: { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)' },
-              }
-              return periods.map(period => (
-                <div key={period.key} className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{period.label}</span>
-                  <div className="flex gap-1.5">
-                    {AUDIT_TYPES.map(type => {
-                      const result = auditMap[`${type}_${period.key}`] || 'pendiente'
-                      return (
-                        <div key={type} className="flex items-center justify-center rounded-lg font-medium text-xs px-2 py-1.5"
-                          style={styleMap[result]}>
-                          {AUDIT_LETTERS[type]}
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              ))
-            })()}
-          </div>
+          <AuditHeaderPills company={company} />
         </div>
       </div>
 
@@ -559,6 +613,12 @@ export default function CompanyDetail() {
           bajasCount={bajasCount}
         />
       )}
+
+      {/* Auditorías desde hoja de seguimiento */}
+      <div className="rounded-2xl p-6 space-y-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+        <h2 className="text-base font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>Auditorías</h2>
+        <AuditSection company={company} />
+      </div>
 
     </div>
   )
