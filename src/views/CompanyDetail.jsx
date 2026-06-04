@@ -149,10 +149,7 @@ function SnapshotView({ companyId, snapshotLabel, company, scheduledAt, bajasCou
             </button>
           ) : (
             <div className="flex items-center gap-2">
-              <span className="text-xs px-2 py-1 rounded-lg" style={{ background: '#FEF3C7', color: '#92400E', border: '1px solid #FDE68A' }}>
-                Desbloqueado — puedes recapturar
-              </span>
-              <button onClick={capture} disabled={capturing}
+<button onClick={capture} disabled={capturing}
                 className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg transition-colors disabled:opacity-40"
                 style={{ background: '#DC2626', color: '#fff' }}>
                 <Camera size={11} />
