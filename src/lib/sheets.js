@@ -434,7 +434,7 @@ function applyExclusions(result, excludedLaners, monetaryExcludedLaners = []) {
       isBaja: true,
     }))
 
-  return { company, laners: activeLaners, bajaLaners: bajaMonetaryLaners }
+  return { company, laners: activeLaners, bajaLaners: bajaMonetaryLaners, companyTotals: result.companyTotals || null }
 }
 
 function applyLanerNameMap(result, lanerNameMap) {
