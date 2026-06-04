@@ -1021,12 +1021,6 @@ function LanersTab() {
   const sheetsConfig = company?.sheets_config || []
   const hasMultipleSheets = sheetsConfig.length > 1
 
-  const companyLeiners = airtableLeiners.filter(l =>
-    l.company && l.company.toLowerCase() === (company?.name || '').toLowerCase()
-  )
-  const active = companyLeiners.filter(l => !l.isBaja)
-  const bajas = companyLeiners.filter(l => l.isBaja)
-
   // Names for the currently selected sheet tab
   const sheetNames = sheetNamesByIndex[selectedSheetIndex] || []
 
@@ -1116,6 +1110,25 @@ function LanersTab() {
 
   const currentSheetKey = sheetsConfig[selectedSheetIndex]?.sheet_name || '_'
   const currentSheetMap = nameMap[currentSheetKey] || {}
+  const allMappedAirtableNames = new Set(
+    Object.values(nameMap).flatMap(map =>
+      Object.entries(map || {})
+        .filter(([, sheetPersonName]) => Boolean(sheetPersonName))
+        .map(([airtableName]) => airtableName)
+    )
+  )
+  const companyLeiners = airtableLeiners.filter(l =>
+    l.company && l.company.toLowerCase() === (company?.name || '').toLowerCase()
+  )
+  const active = companyLeiners.filter(l => !l.isBaja)
+  const bajas = airtableLeiners.filter(l => {
+    const sameCompany = l.company && l.company.toLowerCase() === (company?.name || '').toLowerCase()
+    if (sameCompany) return l.isBaja
+    if (l.company) return false
+    return allMappedAirtableNames.has(l.fullName)
+  })
+  const mapped = new Set(Object.values(currentSheetMap).filter(Boolean))
+  const unlinked = sheetNames.filter(n => !mapped.has(n))
 
   function setMap(fullName, val) {
     setNameMap(m => ({ ...m, [currentSheetKey]: { ...(m[currentSheetKey] || {}), [fullName]: val } }))
@@ -1128,7 +1141,11 @@ function LanersTab() {
         .filter(([otherFullName, mapped]) => otherFullName !== fullName && mapped)
         .map(([, mapped]) => mapped)
     )
-    return sheetNames.filter(name => name === currentValue || !usedByOthers.has(name))
+    const unassigned = sheetNames.filter(name => !usedByOthers.has(name))
+    if (currentValue && !unassigned.includes(currentValue)) {
+      return [currentValue, ...unassigned]
+    }
+    return unassigned
   }
 
   function buildAutoMap(baseMap = {}, overwrite = false) {
@@ -1242,8 +1259,6 @@ function LanersTab() {
             const sheetColLabel = hasMultipleSheets
               ? (sheetsConfig[selectedSheetIndex]?.sheet_name || `Hoja ${selectedSheetIndex + 1}`)
               : 'Hoja KPI'
-            const mapped = new Set(Object.values(currentSheetMap).filter(Boolean))
-            const unlinked = sheetNames.filter(n => !mapped.has(n))
             return (
               <div className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)' }}>
                 <table className="w-full text-sm" style={{ borderCollapse: 'collapse' }}>
@@ -1276,21 +1291,57 @@ function LanersTab() {
                         </td>
                       </tr>
                     ))}
-                    {/* Divider row before unlinked */}
-                    {unlinked.length > 0 && (
-                      <tr style={{ background: '#FEF9EC' }}>
-                        <td colSpan={2} className="px-4 py-1.5 text-xs font-medium" style={{ color: '#92400E', borderTop: '1px solid #FDE68A', borderBottom: '1px solid #FDE68A' }}>
-                          No vinculados a 3º · LPs/BPs/OBVs nunca cuentan · Facturación/Beneficio: opcional
+                  </tbody>
+                </table>
+              </div>
+            )
+          })()}
+
+          {(bajas.length > 0 || unlinked.length > 0) && (
+            <div className="space-y-2">
+              <h3 className="text-sm font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>BAJAS</h3>
+              <div className="text-xs rounded-lg px-3 py-2" style={{ background: '#FEF9EC', color: '#92400E', border: '1px solid #FDE68A' }}>
+                LPs/BPs/OBVs nunca cuentan. Facturación/Beneficio es opcional para las filas que vienen solo de hoja.
+              </div>
+              <div className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)' }}>
+                <table className="w-full text-sm" style={{ borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ background: 'var(--surface-raised)', borderBottom: '1px solid var(--border)' }}>
+                      <th className="text-left px-4 py-2.5 text-xs font-medium" style={{ color: 'var(--text-muted)', width: '45%' }}>Nombre en Airtable</th>
+                      <th className="text-left px-4 py-2.5 text-xs font-medium" style={{ color: 'var(--text-muted)', width: '55%' }}>
+                        {hasMultipleSheets ? (sheetsConfig[selectedSheetIndex]?.sheet_name || `Hoja ${selectedSheetIndex + 1}`) : 'Hoja KPI'}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bajas.map((l, i) => (
+                      <tr key={l.id} style={{ borderBottom: '1px solid var(--border-subtle)', background: i % 2 === 0 ? 'var(--surface)' : 'var(--surface-raised)' }}>
+                        <td className="px-4 py-2.5">
+                          <div className="flex items-center gap-2">
+                            <UserX size={13} style={{ color: '#B45309', flexShrink: 0 }} />
+                            <span style={{ color: 'var(--text-muted)' }}>{l.fullName}</span>
+                            <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--surface)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
+                              {l.company ? (l.status || 'Baja') : 'Sin empresa'}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <Sel value={currentSheetMap[l.fullName] || ''} onChange={e => setMap(l.fullName, e.target.value)}>
+                            <option value="">Sin vincular</option>
+                            {getAvailableOptions(l.fullName).map(n => <option key={n} value={n}>{n}</option>)}
+                          </Sel>
                         </td>
                       </tr>
-                    )}
-                    {/* Unlinked sheet names */}
+                    ))}
                     {unlinked.map((n, i) => (
-                      <tr key={n} style={{ borderBottom: '1px solid var(--border-subtle)', background: i % 2 === 0 ? 'var(--surface)' : 'var(--surface-raised)' }}>
+                      <tr key={n} style={{ borderBottom: '1px solid var(--border-subtle)', background: (bajas.length + i) % 2 === 0 ? 'var(--surface)' : 'var(--surface-raised)' }}>
                         <td className="px-4 py-2.5">
                           <div className="flex items-center gap-2">
                             <UserX size={13} style={{ color: '#B45309', flexShrink: 0 }} />
                             <span style={{ color: 'var(--text-muted)' }}>{n}</span>
+                            <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--surface)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
+                              Solo en hoja
+                            </span>
                           </div>
                         </td>
                         <td className="px-4 py-2.5 text-right">
@@ -1309,47 +1360,7 @@ function LanersTab() {
                   </tbody>
                 </table>
               </div>
-            )
-          })()}
-
-          {/* Bajas table — separate, collapsed by default */}
-          {bajas.length > 0 && (
-            <details className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)' }}>
-              <summary className="px-4 py-3 text-xs font-medium cursor-pointer list-none flex items-center justify-between"
-                style={{ background: 'var(--surface-raised)', color: 'var(--text-muted)' }}>
-                <span>Bajas ({bajas.length})</span>
-                <span style={{ fontSize: 10 }}>▼</span>
-              </summary>
-              <table className="w-full text-sm" style={{ borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr style={{ background: 'var(--surface-raised)', borderBottom: '1px solid var(--border)' }}>
-                    <th className="text-left px-4 py-2.5 text-xs font-medium" style={{ color: 'var(--text-muted)', width: '45%' }}>Nombre en Airtable</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-medium" style={{ color: 'var(--text-muted)', width: '55%' }}>
-                      {hasMultipleSheets ? (sheetsConfig[selectedSheetIndex]?.sheet_name || `Hoja ${selectedSheetIndex + 1}`) : 'Hoja KPI'}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {bajas.map((l, i) => (
-                    <tr key={l.id} style={{ borderBottom: '1px solid var(--border-subtle)', background: i % 2 === 0 ? 'var(--surface)' : 'var(--surface-raised)' }}>
-                      <td className="px-4 py-2.5">
-                        <div className="flex items-center gap-2">
-                          <UserX size={13} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
-                          <span style={{ color: 'var(--text-muted)' }}>{l.fullName}</span>
-                          {l.status && <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>{l.status}</span>}
-                        </div>
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <Sel value={currentSheetMap[l.fullName] || ''} onChange={e => setMap(l.fullName, e.target.value)}>
-                          <option value="">Sin vincular</option>
-                          {getAvailableOptions(l.fullName).map(n => <option key={n} value={n}>{n}</option>)}
-                        </Sel>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </details>
+            </div>
           )}
 
           <Btn onClick={save} disabled={saving}>

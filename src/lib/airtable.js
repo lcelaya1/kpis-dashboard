@@ -80,7 +80,7 @@ export async function fetchAllLeinersWithBajas() {
         isBaja: !isActive,
       }
     })
-    .filter(l => l.fullName && l.company)
+    .filter(l => l.fullName)
 }
 
 // Returns unique company names (clean) from the 3º LEINNers
