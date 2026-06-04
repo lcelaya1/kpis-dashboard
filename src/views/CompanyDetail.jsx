@@ -7,31 +7,25 @@ import { useAudits, updateAudit } from '../hooks/useAudits'
 import { useLiveData, useSnapshot } from '../hooks/useLiveData'
 import { upsertSnapshot, setSnapshotLocked } from '../lib/db'
 import { fetchCompanyLiveData } from '../lib/sheets'
+import { fetchAllLeinersWithBajas } from '../lib/airtable'
 import KpiCard from '../components/KpiCard'
 import { KPI_KEYS, KPI_LABELS, KPI_FORMAT, AUDIT_TYPES, AUDIT_LABELS, AUDIT_LETTERS, AUDIT_PERIODS_BY_COHORT, DEFAULT_AUDIT_PERIODS, ACTIVE_COHORT_YEAR, pctColor, formatValue } from '../lib/constants'
 
-function computeBajasCount(company) {
-  if (!company) return 0
-  const excludedSet = new Set((company.excluded_laners || []).map(n => n.toLowerCase()))
-  const nameMap = company.laner_name_map || {}
-  const allMappedSheetNames = new Set(
-    Object.values(nameMap)
-      .flatMap(m => typeof m === 'object' && m !== null ? Object.values(m) : [m])
-      .filter(Boolean)
-      .map(n => n.toLowerCase())
-  )
-  return [...excludedSet].filter(n => allMappedSheetNames.has(n)).length
-}
 
 function computeActiveLanersCount(company) {
   if (!company) return 0
   const excludedSet = new Set((company.excluded_laners || []).map(n => n.toLowerCase()))
   const nameMap = company.laner_name_map || {}
-  const allMappedSheetNames = Object.values(nameMap)
-    .flatMap(m => typeof m === 'object' && m !== null ? Object.values(m) : [m])
-    .filter(Boolean)
-    .map(n => n.toLowerCase())
-  return allMappedSheetNames.filter(n => !excludedSet.has(n)).length
+  const activeNames = new Set()
+  for (const sheetMap of Object.values(nameMap)) {
+    if (!sheetMap || typeof sheetMap !== 'object') continue
+    for (const [airtableName, sheetName] of Object.entries(sheetMap)) {
+      if (sheetName && !excludedSet.has(sheetName.toLowerCase())) {
+        activeNames.add(airtableName.toLowerCase())
+      }
+    }
+  }
+  return activeNames.size
 }
 
 function formatCountdown(targetDate, now) {
@@ -52,7 +46,7 @@ function formatCountdown(targetDate, now) {
   ].join(' ')
 }
 
-function SnapshotView({ companyId, snapshotLabel, company, scheduledAt }) {
+function SnapshotView({ companyId, snapshotLabel, company, scheduledAt, bajasCount = 0 }) {
   const { data, loading, reload } = useSnapshot(companyId, snapshotLabel)
   const [capturing, setCapturing] = useState(false)
   const [captureError, setCaptureError] = useState(null)
@@ -175,7 +169,7 @@ function SnapshotView({ companyId, snapshotLabel, company, scheduledAt }) {
         )}
       </div>
       {captureError && <p className="text-xs" style={{ color: '#991B1B' }}>{captureError}</p>}
-      <KpiDataView companyKpis={data.company_kpis} lanersKpis={filteredLaners} bajasCount={computeBajasCount(company)} />
+      <KpiDataView companyKpis={data.company_kpis} lanersKpis={filteredLaners} bajasCount={bajasCount} />
     </div>
   )
 }
@@ -332,7 +326,7 @@ function KpiProgressBar({ completed, total }) {
   )
 }
 
-function LiveView({ company, onData }) {
+function LiveView({ company, onData, bajasCount = 0 }) {
   const { data, loading, error, lastUpdated, configChanged, refresh } = useLiveData(company)
 
   useEffect(() => {
@@ -366,7 +360,7 @@ function LiveView({ company, onData }) {
           </p>
         </div>
       )}
-      {data && <KpiDataView companyKpis={data.company} lanersKpis={data.laners} bajaLaners={data.bajaLaners || []} bajasCount={computeBajasCount(company)} />}
+      {data && <KpiDataView companyKpis={data.company} lanersKpis={data.laners} bajaLaners={data.bajaLaners || []} bajasCount={bajasCount} />}
     </div>
   )
 }
@@ -438,6 +432,21 @@ export default function CompanyDetail() {
   const { audits, reload: reloadAudits } = useAudits(id)
   const [activeTab, setActiveTab] = useState('live')
   const [activeLaners, setActiveLaners] = useState([])
+  const [bajasCount, setBajasCount] = useState(0)
+
+  useEffect(() => {
+    if (!company) return
+    const companyNameLower = (company.name || '').toLowerCase()
+    fetchAllLeinersWithBajas().then(all => {
+      const count = all.filter(l => {
+        if (!l.isBaja) return false
+        if (l.company && l.company.toLowerCase() === companyNameLower) return true
+        if (l.companyOrigen && l.companyOrigen.toLowerCase() === companyNameLower) return true
+        return false
+      }).length
+      setBajasCount(count)
+    }).catch(() => {})
+  }, [company?.id])
 
   if (loading) return <p className="text-center py-20 text-sm" style={{ color: 'var(--text-muted)' }}>Cargando...</p>
   if (!company) return <p className="text-center py-20 text-sm" style={{ color: 'var(--text-muted)' }}>Empresa no encontrada</p>
@@ -468,7 +477,7 @@ export default function CompanyDetail() {
             </div>
             <div>
               <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>Bajas</p>
-              <p className="text-2xl font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{computeBajasCount(company)}</p>
+              <p className="text-2xl font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{bajasCount}</p>
             </div>
           </div>
 
@@ -543,13 +552,14 @@ export default function CompanyDetail() {
         ))}
       </div>
 
-      {activeTab === 'live' && <LiveView company={company} onData={setActiveLaners} />}
+      {activeTab === 'live' && <LiveView company={company} onData={setActiveLaners} bajasCount={bajasCount} />}
       {activeTab !== 'live' && (
         <SnapshotView
           companyId={id}
           snapshotLabel={activeTab}
           company={company}
           scheduledAt={scheduleMap[activeTab]?.scheduledAt || null}
+          bajasCount={bajasCount}
         />
       )}
 
