@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { AlertTriangle } from 'lucide-react'
-import { getSnapshot, upsertSnapshot, getAllAudits } from '../lib/db'
+import { getSnapshot, upsertSnapshot } from '../lib/db'
+import { fetchAuditSheetData } from '../lib/auditSheet'
 import { useCompanies } from '../hooks/useCompanies'
 import { fetchCompanyLiveData } from '../lib/sheets'
 import CompanyCard from '../components/CompanyCard'
@@ -52,11 +53,16 @@ export default function Overview() {
     if (companies.length === 0) return
     setDataLoading(true)
     loadAllData(companies).then((m) => { setKpiMap(m); setDataLoading(false) })
-    getAllAudits().then((audits) => {
+    fetchAuditSheetData().then((sheetData) => {
+      const SHEET_KEY = { financiera: 'finanzas', legal: 'legal', tecnologica: 'tech' }
       const m = {}
-      for (const a of audits) {
-        if (!m[a.company_id]) m[a.company_id] = []
-        m[a.company_id].push(a)
+      for (const c of companies) {
+        const key = c.name.trim().toLowerCase()
+        const data = sheetData[key]
+        m[c.id] = ['financiera', 'legal', 'tecnologica'].map(type => ({
+          audit_type: type,
+          result: data?.[SHEET_KEY[type]]?.may_2026 || 'pendiente',
+        }))
       }
       setAuditMap(m)
     })
@@ -112,19 +118,6 @@ export default function Overview() {
           </div>
         ))}
       </div>
-
-      {/* NO APTO alert */}
-      {noAptoCompanies.length > 0 && (
-        <div className="rounded-xl p-4 flex items-start gap-3" style={{ background: '#FEF2F2', border: '1px solid #FECACA' }}>
-          <AlertTriangle size={16} style={{ color: '#DC2626', marginTop: 2, flexShrink: 0 }} />
-          <div>
-            <p className="text-sm font-medium" style={{ color: '#991B1B' }}>Empresas con auditoría no apto</p>
-            <p className="text-xs mt-0.5" style={{ color: '#B91C1C' }}>
-              {noAptoCompanies.map((c) => c.name).join(', ')} — Deberán repetir la auditoría en Diciembre para acceder al PFG.
-            </p>
-          </div>
-        </div>
-      )}
 
       {/* Company grid */}
       {companiesLoading ? (

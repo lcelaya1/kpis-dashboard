@@ -372,12 +372,11 @@ function AuditHeaderPills({ company }) {
   const styleMap = {
     apto:         { background: '#DCFCE7', color: '#166534', border: '1px solid #86EFAC' },
     no_apto:      { background: '#FEE2E2', color: '#991B1B', border: '1px solid #FCA5A5' },
-    no_realizada: { background: '#FEF9C3', color: '#854D0E', border: '1px solid #FDE68A' },
+    no_realizada: { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)' },
     pendiente:    { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)' },
   }
   const pillLabels = { legal: 'Legal', finanzas: 'Fiscal', tech: 'Tech' }
   const periods = [
-    { key: 'may_2025', label: 'May 25' },
     { key: 'nov_2025', label: 'Nov 25' },
     { key: 'may_2026', label: 'May 26' },
   ]
@@ -614,11 +613,12 @@ export default function CompanyDetail() {
         />
       )}
 
-      {/* Auditorías desde hoja de seguimiento */}
-      <div className="rounded-2xl p-6 space-y-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-        <h2 className="text-base font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>Auditorías</h2>
-        <AuditSection company={company} />
-      </div>
+      {activeTab === 'live' && (
+        <div className="rounded-2xl p-6 space-y-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+          <h2 className="text-base font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>Auditorías</h2>
+          <AuditSection company={company} />
+        </div>
+      )}
 
     </div>
   )

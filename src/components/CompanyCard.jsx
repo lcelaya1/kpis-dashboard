@@ -24,7 +24,7 @@ export default function CompanyCard({ company, kpiData, audits, lastUpdated }) {
         className="rounded-xl p-5 flex flex-col gap-4 transition-shadow duration-150"
         style={{
           background: 'var(--surface)',
-          border: hasNoApto ? '1px solid #FECACA' : '1px solid var(--border)',
+          border: '1px solid var(--border)',
           boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
         }}
         onMouseEnter={e => e.currentTarget.style.boxShadow = '0 4px 12px rgba(0,0,0,0.08)'}

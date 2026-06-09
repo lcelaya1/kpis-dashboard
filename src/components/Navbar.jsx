@@ -1,10 +1,9 @@
 import { Link, useLocation } from 'react-router-dom'
-import { BarChart3, Building2, ClipboardCheck, GitCompare, Settings } from 'lucide-react'
+import { BarChart3, Building2, ClipboardCheck, Settings } from 'lucide-react'
 
 const NAV = [
   { to: '/', icon: Building2, label: 'Resumen' },
   { to: '/audits', icon: ClipboardCheck, label: 'Auditorías' },
-  { to: '/compare', icon: GitCompare, label: 'Comparar' },
   { to: '/admin', icon: Settings, label: 'Admin' },
 ]
 

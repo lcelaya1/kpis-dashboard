@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { Download, RefreshCw } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import { Download, RefreshCw, ChevronDown, Check } from 'lucide-react'
 import { useCompanies } from '../hooks/useCompanies'
 import { fetchAuditSheetData, getCompanyAudits } from '../lib/auditSheet'
 
@@ -17,12 +17,13 @@ const TYPES = [
 const RESULT_STYLES = {
   apto:         { background: '#DCFCE7', color: '#166534', border: '1px solid #BBF7D0' },
   no_apto:      { background: '#FEE2E2', color: '#991B1B', border: '1px solid #FECACA' },
-  no_realizada: { background: '#FEF9C3', color: '#854D0E', border: '1px solid #FDE68A' },
+  no_realizada: { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)' },
   pendiente:    { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)' },
 }
-const RESULT_LABELS  = { apto: 'Apto', no_apto: 'No apto', no_realizada: 'No realizada', pendiente: 'Pendiente' }
+const RESULT_LABELS  = { apto: 'Apto', no_apto: 'No apto', no_realizada: 'Pendiente', pendiente: 'Pendiente' }
 
 const LAB_DOT = { Barcelona: '#2563eb', Madrid: '#ea580c', Málaga: '#059669' }
+const LAB_SHORT = { Barcelona: 'BCN', Madrid: 'MAD', Málaga: 'MLG' }
 
 export default function Audits() {
   const { companies } = useCompanies()
@@ -30,8 +31,11 @@ export default function Audits() {
   const [loading, setLoading]       = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError]           = useState(null)
-  const [labFilter, setLabFilter]   = useState('Todas')
+  const [labFilter, setLabFilter]       = useState('Todas')
   const [resultFilter, setResultFilter] = useState('Todas')
+  const [selectedPeriods, setSelectedPeriods] = useState(['nov_2025', 'may_2026'])
+  const [periodOpen, setPeriodOpen] = useState(false)
+  const periodRef = useRef(null)
 
   async function load(force = false) {
     try {
@@ -50,6 +54,14 @@ export default function Audits() {
 
   useEffect(() => { load() }, [])
 
+  useEffect(() => {
+    function handleClick(e) {
+      if (periodRef.current && !periodRef.current.contains(e.target)) setPeriodOpen(false)
+    }
+    document.addEventListener('mousedown', handleClick)
+    return () => document.removeEventListener('mousedown', handleClick)
+  }, [])
+
   // Helper: get result for a company/type/period
   function getResult(company, typeKey, periodKey) {
     const audits = getCompanyAudits(sheetData, company.name)
@@ -63,6 +75,15 @@ export default function Audits() {
   const totalNoApto = companies.filter(c =>
     TYPES.some(t => PERIODS.some(p => getResult(c, t.key, p.key) === 'no_apto'))
   ).length
+
+  // Visible periods
+  const visiblePeriods = PERIODS.filter(p => selectedPeriods.includes(p.key))
+
+  function togglePeriod(key) {
+    setSelectedPeriods(prev =>
+      prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]
+    )
+  }
 
   // Filter
   const LABS = ['Todas', 'Barcelona', 'Madrid', 'Málaga']
@@ -105,9 +126,6 @@ export default function Audits() {
       <div className="flex items-start justify-between flex-wrap gap-4">
         <div>
           <h1 className="text-2xl" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>Auditorías</h1>
-          <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
-            {loading ? 'Cargando...' : `${totalApto}/${companies.length} empresas con todo apto · ${totalNoApto} con al menos un no apto`}
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={() => load(true)} disabled={refreshing}
@@ -116,27 +134,65 @@ export default function Audits() {
             <RefreshCw size={12} className={refreshing ? 'animate-spin' : ''} />
             {refreshing ? 'Actualizando...' : 'Actualizar'}
           </button>
-          <button onClick={exportCSV} disabled={loading}
-            className="flex items-center gap-2 text-sm px-4 py-2 rounded-lg transition-opacity hover:opacity-70 disabled:opacity-40"
-            style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}>
-            <Download size={13} />
-            Exportar CSV
-          </button>
         </div>
       </div>
 
       {error && <p className="text-sm px-4 py-3 rounded-lg" style={{ background: '#FEE2E2', color: '#991B1B' }}>{error}</p>}
 
       {/* Filters */}
-      <div className="flex gap-6 flex-wrap">
-        <div className="flex gap-1.5 flex-wrap">
-          {LABS.map(l => filterBtn(labFilter === l, l, () => setLabFilter(l)))}
-        </div>
-        <div className="flex gap-1.5 flex-wrap">
-          {['Todas', 'apto', 'no_apto', 'no_realizada', 'pendiente'].map(r =>
-            filterBtn(resultFilter === r, r === 'Todas' ? 'Todos' : RESULT_LABELS[r], () => setResultFilter(r))
+      <div className="flex gap-3 flex-wrap">
+        <label className="flex flex-col gap-1">
+          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Lab</span>
+          <select value={labFilter} onChange={e => setLabFilter(e.target.value)}
+            className="text-sm px-3 py-2 rounded-lg min-w-36"
+            style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}>
+            {LABS.map(l => <option key={l} value={l}>{l}</option>)}
+          </select>
+        </label>
+        <div className="flex flex-col gap-1" ref={periodRef} style={{ position: 'relative' }}>
+          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Periodo</span>
+          <button onClick={() => setPeriodOpen(o => !o)}
+            className="flex items-center justify-between gap-2 text-sm px-3 py-2 rounded-lg min-w-44"
+            style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}>
+            <span>{selectedPeriods.length === PERIODS.length ? 'Todos los periodos' : selectedPeriods.map(k => PERIODS.find(p => p.key === k)?.label).join(' · ') || 'Ninguno'}</span>
+            <ChevronDown size={13} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+          </button>
+          {periodOpen && (
+            <div className="absolute top-full mt-1 z-50 rounded-lg py-1 min-w-44"
+              style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
+              {PERIODS.map(p => {
+                const checked = selectedPeriods.includes(p.key)
+                return (
+                  <button key={p.key} onClick={() => togglePeriod(p.key)}
+                    className="flex items-center gap-2 w-full text-left px-3 py-2 text-sm hover:opacity-70 transition-opacity"
+                    style={{ color: 'var(--text)' }}>
+                    <span className="flex items-center justify-center w-4 h-4 rounded" style={{ border: '1.5px solid var(--border)', background: checked ? 'var(--text)' : 'transparent', flexShrink: 0 }}>
+                      {checked && <Check size={10} color="#fff" strokeWidth={3} />}
+                    </span>
+                    {p.label}
+                  </button>
+                )
+              })}
+              <div style={{ borderTop: '1px solid var(--border)', margin: '4px 0' }} />
+              <button onClick={() => { setSelectedPeriods(PERIODS.map(p => p.key)); setPeriodOpen(false) }}
+                className="flex items-center gap-2 w-full text-left px-3 py-2 text-sm hover:opacity-70 transition-opacity"
+                style={{ color: 'var(--text-secondary)' }}>
+                Todos los periodos
+              </button>
+            </div>
           )}
         </div>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Resultado</span>
+          <select value={resultFilter} onChange={e => setResultFilter(e.target.value)}
+            className="text-sm px-3 py-2 rounded-lg min-w-40"
+            style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}>
+            <option value="Todas">Todos</option>
+            {['apto', 'no_apto', 'no_realizada', 'pendiente'].map(r =>
+              <option key={r} value={r}>{RESULT_LABELS[r]}</option>
+            )}
+          </select>
+        </label>
       </div>
 
       {/* Table */}
@@ -145,25 +201,25 @@ export default function Audits() {
           <thead style={{ background: 'var(--surface-raised)', borderBottom: '1px solid var(--border)' }}>
             {/* Period row */}
             <tr>
-              <th className="px-5 py-2" rowSpan={2} style={{ color: 'var(--text-secondary)', textAlign: 'left', fontWeight: 500, borderRight: '1px solid var(--border)' }}>Empresa</th>
-              <th className="px-4 py-2" rowSpan={2} style={{ color: 'var(--text-secondary)', textAlign: 'left', fontWeight: 500, borderRight: '1px solid var(--border)' }}>Lab</th>
-              {PERIODS.map((p, i) => (
+              <th className="px-5 py-2" rowSpan={2} style={{ width: 130, minWidth: 130, color: 'var(--text-secondary)', textAlign: 'left', fontWeight: 500, borderRight: '1px solid var(--border)', position: 'sticky', left: 0, zIndex: 2, background: 'var(--surface-raised)' }}>Company</th>
+              <th className="px-4 py-2" rowSpan={2} style={{ width: 60, minWidth: 60, color: 'var(--text-secondary)', textAlign: 'left', fontWeight: 500, borderRight: '1px solid var(--border)', position: 'sticky', left: 130, zIndex: 2, background: 'var(--surface-raised)' }}>Lab</th>
+              {visiblePeriods.map((p, i) => (
                 <th key={p.key} colSpan={3}
                   className="text-center px-2 py-2 text-xs font-semibold"
-                  style={{ color: 'var(--text-secondary)', borderRight: i < PERIODS.length - 1 ? '1px solid var(--border)' : 'none', borderBottom: '1px solid var(--border)' }}>
+                  style={{ color: 'var(--text-secondary)', borderRight: i < visiblePeriods.length - 1 ? '1px solid var(--border)' : 'none', borderBottom: '1px solid var(--border)' }}>
                   {p.label}
                 </th>
               ))}
             </tr>
             {/* Type row */}
             <tr style={{ borderBottom: '1px solid var(--border)' }}>
-              {PERIODS.map((p, pi) =>
+              {visiblePeriods.map((p, pi) =>
                 TYPES.map((t, ti) => (
                   <th key={`${p.key}-${t.key}`}
                     className="text-center px-3 py-1.5 text-xs font-medium"
                     style={{
                       color: 'var(--text-muted)',
-                      borderRight: (ti === TYPES.length - 1 && pi < PERIODS.length - 1) ? '1px solid var(--border)' : 'none',
+                      borderRight: (ti === TYPES.length - 1 && pi < visiblePeriods.length - 1) ? '1px solid var(--border)' : 'none',
                     }}>
                     {t.label}
                   </th>
@@ -176,20 +232,17 @@ export default function Audits() {
               <tr><td colSpan={11} className="text-center py-12 text-sm" style={{ color: 'var(--text-muted)' }}>Cargando datos...</td></tr>
             ) : filtered.map((c, ci) => (
               <tr key={c.id} style={{ borderBottom: ci < filtered.length - 1 ? '1px solid var(--border)' : 'none', background: ci % 2 === 0 ? 'var(--surface)' : 'var(--surface-raised)' }}>
-                <td className="px-5 py-2.5 font-medium" style={{ color: 'var(--text)', borderRight: '1px solid var(--border)' }}>
-                  <div className="flex items-center gap-2">
-                    <div className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: LAB_DOT[c.lab] || '#888' }} />
-                    {c.name}
-                  </div>
+                <td className="px-5 py-2.5 font-medium" style={{ width: 130, minWidth: 130, color: 'var(--text)', borderRight: '1px solid var(--border)', position: 'sticky', left: 0, zIndex: 1, background: ci % 2 === 0 ? 'var(--surface)' : 'var(--surface-raised)' }}>
+                  {c.name}
                 </td>
-                <td className="px-4 py-2.5" style={{ color: 'var(--text-muted)', borderRight: '1px solid var(--border)' }}>{c.lab}</td>
-                {PERIODS.map((p, pi) =>
+                <td className="px-4 py-2.5" style={{ width: 60, minWidth: 60, color: 'var(--text-muted)', borderRight: '1px solid var(--border)', position: 'sticky', left: 130, zIndex: 1, background: ci % 2 === 0 ? 'var(--surface)' : 'var(--surface-raised)' }}>{LAB_SHORT[c.lab] || c.lab}</td>
+                {visiblePeriods.map((p, pi) =>
                   TYPES.map((t, ti) => {
                     const r = getResult(c, t.key, p.key)
                     const s = RESULT_STYLES[r]
                     return (
                       <td key={`${p.key}-${t.key}`} className="px-2 py-2.5 text-center"
-                        style={{ borderRight: (ti === TYPES.length - 1 && pi < PERIODS.length - 1) ? '1px solid var(--border)' : 'none' }}>
+                        style={{ borderRight: (ti === TYPES.length - 1 && pi < visiblePeriods.length - 1) ? '1px solid var(--border)' : 'none' }}>
                         <span className="inline-block px-2 py-1 rounded-full text-xs font-medium" style={s}>
                           {RESULT_LABELS[r]}
                         </span>
