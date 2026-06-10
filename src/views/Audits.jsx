@@ -128,6 +128,12 @@ export default function Audits() {
           <h1 className="text-2xl" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>Auditorías</h1>
         </div>
         <div className="flex items-center gap-2">
+          <button onClick={exportCSV} disabled={loading}
+            className="flex items-center gap-1.5 text-sm px-3 py-2 rounded-lg transition-opacity hover:opacity-70 disabled:opacity-40"
+            style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}>
+            <Download size={12} />
+            Descargar CSV
+          </button>
           <button onClick={() => load(true)} disabled={refreshing}
             className="flex items-center gap-1.5 text-sm px-3 py-2 rounded-lg transition-opacity hover:opacity-70 disabled:opacity-40"
             style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}>
