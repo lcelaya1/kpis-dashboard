@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { TrendingUp, TrendingDown, Minus } from 'lucide-react'
+import { TrendingUp, TrendingDown, Minus, ChevronDown } from 'lucide-react'
 import { getAllSnapshots } from '../lib/db'
 import { useCompanies } from '../hooks/useCompanies'
 import { KPI_KEYS, KPI_LABELS, KPI_FORMAT, formatValue } from '../lib/constants'
@@ -60,12 +60,17 @@ export default function Compare() {
         <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>Compara los KPIs entre períodos</p>
       </div>
 
-      <select value={selectedId} onChange={e => setSelectedId(e.target.value)}
-        className="text-sm px-3 py-2 rounded-lg"
-        style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}>
-        <option value="">Seleccionar empresa...</option>
-        {companies.map(c => <option key={c.id} value={c.id}>{c.name} ({c.lab})</option>)}
-      </select>
+      <div className="relative">
+        <select value={selectedId} onChange={e => setSelectedId(e.target.value)}
+          className="appearance-none text-sm px-3 py-2 pr-10 rounded-lg"
+          style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}>
+          <option value="">Seleccionar empresa...</option>
+          {companies.map(c => <option key={c.id} value={c.id}>{c.name} ({c.lab})</option>)}
+        </select>
+        <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 opacity-50">
+          <ChevronDown size={15} />
+        </div>
+      </div>
 
       {selectedId && !loading && (
         <>

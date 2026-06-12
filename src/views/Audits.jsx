@@ -149,11 +149,16 @@ export default function Audits() {
       <div className="flex gap-3 flex-wrap">
         <label className="flex flex-col gap-1">
           <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Lab</span>
-          <select value={labFilter} onChange={e => setLabFilter(e.target.value)}
-            className="text-sm px-3 py-2 rounded-lg min-w-36"
-            style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}>
-            {LABS.map(l => <option key={l} value={l}>{l}</option>)}
-          </select>
+          <div className="relative">
+            <select value={labFilter} onChange={e => setLabFilter(e.target.value)}
+              className="appearance-none text-sm px-3 py-2 pr-10 rounded-lg min-w-36"
+              style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}>
+              {LABS.map(l => <option key={l} value={l}>{l}</option>)}
+            </select>
+            <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 opacity-50">
+              <ChevronDown size={15} />
+            </div>
+          </div>
         </label>
         <div className="flex flex-col gap-1" ref={periodRef} style={{ position: 'relative' }}>
           <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Periodo</span>
@@ -161,7 +166,7 @@ export default function Audits() {
             className="flex items-center justify-between gap-2 text-sm px-3 py-2 rounded-lg min-w-44"
             style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}>
             <span>{selectedPeriods.length === PERIODS.length ? 'Todos los periodos' : selectedPeriods.map(k => PERIODS.find(p => p.key === k)?.label).join(' · ') || 'Ninguno'}</span>
-            <ChevronDown size={13} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+            <ChevronDown size={15} style={{ opacity: 0.5, flexShrink: 0 }} />
           </button>
           {periodOpen && (
             <div className="absolute top-full mt-1 z-50 rounded-lg py-1 min-w-44"
@@ -190,14 +195,19 @@ export default function Audits() {
         </div>
         <label className="flex flex-col gap-1">
           <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Resultado</span>
-          <select value={resultFilter} onChange={e => setResultFilter(e.target.value)}
-            className="text-sm px-3 py-2 rounded-lg min-w-40"
-            style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}>
-            <option value="Todas">Todos</option>
-            {['apto', 'no_apto', 'no_realizada', 'pendiente'].map(r =>
-              <option key={r} value={r}>{RESULT_LABELS[r]}</option>
-            )}
-          </select>
+          <div className="relative">
+            <select value={resultFilter} onChange={e => setResultFilter(e.target.value)}
+              className="appearance-none text-sm px-3 py-2 pr-10 rounded-lg min-w-40"
+              style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}>
+              <option value="Todas">Todos</option>
+              {['apto', 'no_apto', 'no_realizada', 'pendiente'].map(r =>
+                <option key={r} value={r}>{RESULT_LABELS[r]}</option>
+              )}
+            </select>
+            <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 opacity-50">
+              <ChevronDown size={15} />
+            </div>
+          </div>
         </label>
       </div>
 

@@ -26,8 +26,15 @@ function Input({ value, onChange, onBlur, placeholder, type = 'text', className 
     className={`${inputCls} ${className}`} style={inputStyle} />
 }
 function Sel({ value, onChange, children, className = '' }) {
-  return <select value={value} onChange={onChange}
-    className={`${inputCls} ${className}`} style={inputStyle}>{children}</select>
+  return (
+    <div className="relative">
+      <select value={value} onChange={onChange}
+        className={`appearance-none pr-10 ${inputCls} ${className}`} style={inputStyle}>{children}</select>
+      <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 opacity-50">
+        <ChevronDown size={15} />
+      </div>
+    </div>
+  )
 }
 function Btn({ onClick, disabled, children, variant = 'primary', className = '' }) {
   const s = variant === 'primary'
