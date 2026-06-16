@@ -179,3 +179,17 @@ export async function getManualEntries(companyId) {
 export async function addManualEntries(rows) {
   await Promise.all(rows.map(row => addDoc(collection(db, 'manual_kpi_entries'), row)))
 }
+
+// ─── Audit Sheet Config ───────────────────────────────────────────────────────
+
+export async function getAuditSheetConfig() {
+  const snap = await getDoc(doc(db, 'settings', 'audit_sheet'))
+  return snap.exists() ? snap.data() : null
+}
+
+export async function saveAuditSheetConfig(config) {
+  await setDoc(doc(db, 'settings', 'audit_sheet'), {
+    ...config,
+    updated_at: serverTimestamp(),
+  })
+}

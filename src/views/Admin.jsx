@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react'
 import { Lock, Trash2, Save, TestTube, Camera, ChevronDown, RefreshCw, UserX, UserCheck, AlertTriangle, Plus } from 'lucide-react'
 import { db } from '../lib/firebase'
 import { collection, getDocs, query, where } from 'firebase/firestore'
-import { deleteSnapshotSchedule, getCompanies, saveCompany, getLaners, addLaner, deactivateLaner, getAllAudits, saveSnapshotSchedule, upsertAudit, upsertSnapshot, getSnapshot, setSnapshotLocked, addManualEntries, updateExcludedLaners, updateLanerConfig } from '../lib/db'
+import { deleteSnapshotSchedule, getCompanies, saveCompany, getLaners, addLaner, deactivateLaner, getAllAudits, saveSnapshotSchedule, upsertAudit, upsertSnapshot, getSnapshot, setSnapshotLocked, addManualEntries, updateExcludedLaners, updateLanerConfig, getAuditSheetConfig, saveAuditSheetConfig } from '../lib/db'
+import { invalidateAuditCache } from '../lib/auditSheet'
 import { fetchAllLeiners, fetchAllLeinersWithBajas } from '../lib/airtable'
 import { getSheets } from '../lib/sheets'
 import { useCompanies } from '../hooks/useCompanies'
@@ -1541,44 +1542,436 @@ function ManualEntryTab() {
 }
 
 // ─── Audits Admin Tab ─────────────────────────────────────────────────────────
-function AuditsAdminTab() {
-  const { companies } = useCompanies()
-  const [audits, setAudits] = useState([])
 
-  useEffect(() => { getAllAudits().then(setAudits) }, [])
+const EMPTY_PERIOD = { period_key: '', finanzas_col: '', legal_col: '', tech_col: '' }
+const EMPTY_SHEET = { spreadsheet_id: '', tab_name: '', company_col: '', periods: [{ ...EMPTY_PERIOD }] }
 
-  const auditMap = {}
-  for (const a of audits) {
-    if (!auditMap[a.company_id]) auditMap[a.company_id] = {}
-    auditMap[a.company_id][a.audit_type] = a
+const PERIOD_PALETTES = [
+  { bg: '#DBEAFE', text: '#1D4ED8' },
+  { bg: '#DCFCE7', text: '#16A34A' },
+  { bg: '#FEF3C7', text: '#92400E' },
+  { bg: '#F3E8FF', text: '#6B21A8' },
+  { bg: '#FFE4E6', text: '#9F1239' },
+]
+const EMPRESA_PALETTE  = { bg: '#F3F4F6', text: '#374151' }
+const FINANZAS_PALETTE = { bg: '#DCFCE7', text: '#16A34A' }
+const LEGAL_PALETTE    = { bg: '#DBEAFE', text: '#1D4ED8' }
+const TECH_PALETTE     = { bg: '#F3E8FF', text: '#6B21A8' }
+
+function buildAuditCols(periods) {
+  const cols = [
+    { id: 'empresa', label: 'Empresa', required: true, ...EMPRESA_PALETTE },
+  ]
+  for (let pi = 0; pi < periods.length; pi++) {
+    const p = periods[pi]
+    const key = p.period_key || `Período ${pi + 1}`
+    cols.push(
+      { id: `${pi}__finanzas`, label: `${key} · Financiera`, periodIdx: pi, field: 'finanzas_col', ...FINANZAS_PALETTE },
+      { id: `${pi}__legal`,    label: `${key} · Legal`,      periodIdx: pi, field: 'legal_col',    ...LEGAL_PALETTE    },
+      { id: `${pi}__tech`,     label: `${key} · Tech`,       periodIdx: pi, field: 'tech_col',     ...TECH_PALETTE     },
+    )
+  }
+  return cols
+}
+
+function getAuditColValue(sheet, colDef) {
+  if (colDef.id === 'empresa') return sheet.company_col || ''
+  return sheet.periods[colDef.periodIdx]?.[colDef.field] || ''
+}
+
+function setAuditColValue(sheet, colDef, letter) {
+  if (colDef.id === 'empresa') return { ...sheet, company_col: letter }
+  const periods = sheet.periods.map((p, i) =>
+    i === colDef.periodIdx ? { ...p, [colDef.field]: letter } : p
+  )
+  return { ...sheet, periods }
+}
+
+function AuditSheetMapper({ sheet, onChange }) {
+  const [rows, setRows] = useState([])
+  const [loadingRows, setLoadingRows] = useState(false)
+  const [activeId, setActiveId] = useState(null)
+  const [drag, setDrag] = useState(null)  // { col, startRow, endRow, active }
+
+  useEffect(() => {
+    if (!sheet.spreadsheet_id || !sheet.tab_name) { setRows([]); return }
+    setLoadingRows(true)
+    getSheetRange(sheet.spreadsheet_id, sheet.tab_name)
+      .then(r => { setRows(r); setLoadingRows(false) })
+      .catch(() => setLoadingRows(false))
+  }, [sheet.spreadsheet_id, sheet.tab_name])
+
+  useEffect(() => {
+    function onMouseUp() {
+      setDrag(prev => prev?.active ? { ...prev, active: false } : prev)
+    }
+    document.addEventListener('mouseup', onMouseUp)
+    return () => document.removeEventListener('mouseup', onMouseUp)
+  }, [])
+
+  const auditCols = buildAuditCols(sheet.periods)
+  const activeColDef = activeId ? auditCols.find(c => c.id === activeId) : null
+
+  const letterAssigned = {}
+  for (const cd of auditCols) {
+    const val = getAuditColValue(sheet, cd)
+    if (val) letterAssigned[val] = cd
   }
 
-  async function change(company_id, type, result) {
-    await upsertAudit(company_id, type, result)
-    getAllAudits().then(setAudits)
+  function assignCol(letter) {
+    if (!activeId || !activeColDef) return
+    const current = getAuditColValue(sheet, activeColDef)
+    if (current === letter) {
+      onChange(setAuditColValue(sheet, activeColDef, ''))
+    } else {
+      let updated = sheet
+      const prev = letterAssigned[letter]
+      if (prev && prev.id !== activeId) updated = setAuditColValue(updated, prev, '')
+      onChange(setAuditColValue(updated, activeColDef, letter))
+    }
+    setActiveId(null)
+    setDrag(null)
   }
+
+  if (!sheet.spreadsheet_id || !sheet.tab_name) return null
+
+  const numCols = rows.length ? Math.max(...rows.map(r => r.length), 0) : 0
+  const colLetters = Array.from({ length: numCols }, (_, i) => colIndexToLetter(i))
 
   return (
-    <div className="space-y-3">
-      {companies.map(c => (
-        <div key={c.id} className="rounded-xl p-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-          <p className="text-sm font-medium mb-3" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>
-            {c.name} <span className="text-xs font-normal" style={{ color: 'var(--text-muted)' }}>{c.lab}</span>
-          </p>
-          <div className="grid grid-cols-3 gap-3">
-            {AUDIT_TYPES.map(t => (
-              <div key={t}>
-                <p className="text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>{AUDIT_LABELS[t]}</p>
-                <Sel value={auditMap[c.id]?.[t]?.result || 'pendiente'} onChange={e => change(c.id, t, e.target.value)}>
-                  <option value="pendiente">Pendiente</option>
-                  <option value="apto">Apto</option>
-                  <option value="no_apto">No apto</option>
-                </Sel>
-              </div>
-            ))}
+    <div className="space-y-2">
+      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+        {activeColDef
+          ? `"${activeColDef.label}" seleccionado — arrastra las celdas en la hoja`
+          : '1. Elige qué quieres marcar · 2. Arrastra las celdas en la hoja'}
+      </p>
+
+      {/* Tool chips */}
+      <div className="flex flex-wrap gap-1.5">
+        {auditCols.map(cd => {
+          const val = getAuditColValue(sheet, cd)
+          const isActive = activeId === cd.id
+          return (
+            <button key={cd.id}
+              onClick={() => setActiveId(isActive ? null : cd.id)}
+              className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg transition-all"
+              style={isActive
+                ? { background: cd.bg, color: cd.text, border: `2px solid ${cd.text}`, fontWeight: 600 }
+                : { background: val ? cd.bg + '88' : 'var(--surface-raised)', color: val ? cd.text : 'var(--text-muted)', border: `1px solid ${val ? cd.text + '44' : 'var(--border)'}` }}>
+              <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: cd.bg, border: `1px solid ${cd.text}` }} />
+              {cd.label}{cd.required ? ' *' : ''}
+              {val && <span className="font-mono text-xs opacity-70">{val}</span>}
+              {val && (
+                <span onClick={e => { e.stopPropagation(); onChange(setAuditColValue(sheet, cd, '')) }}
+                  className="opacity-50 hover:opacity-100 ml-0.5">✕</span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Table */}
+      {loadingRows
+        ? <p className="text-xs py-3 text-center" style={{ color: 'var(--text-muted)' }}>Cargando hoja…</p>
+        : rows.length > 0 && (
+          <div className="rounded-lg overflow-auto"
+            style={{ border: `2px solid ${activeColDef ? activeColDef.text : 'var(--border)'}`, maxHeight: '400px', userSelect: 'none', transition: 'border-color 0.15s' }}>
+            <table className="text-xs" style={{ borderCollapse: 'collapse', minWidth: '100%' }}>
+              <thead style={{ position: 'sticky', top: 0, zIndex: 10 }}>
+                <tr>
+                  <th className="px-2 py-1.5" style={{ background: 'var(--surface-raised)', border: '1px solid var(--border)', color: 'var(--text-muted)', minWidth: 28 }}>#</th>
+                  {colLetters.map(letter => {
+                    const assigned = letterAssigned[letter]
+                    const isDragging = drag?.col === letter
+                    const display = isDragging ? activeColDef : assigned
+                    return (
+                      <th key={letter}
+                        className="px-2 py-1.5 font-mono font-semibold text-center"
+                        style={{
+                          border: '1px solid var(--border)', minWidth: 40,
+                          cursor: activeId ? 'crosshair' : 'default',
+                          ...(display
+                            ? { background: display.bg, color: display.text }
+                            : { background: 'var(--surface-raised)', color: 'var(--text-secondary)' }),
+                        }}>
+                        {letter}
+                        {display && <div className="text-xs font-normal leading-tight truncate max-w-16">{display.label.split(' · ')[1] || display.label}</div>}
+                      </th>
+                    )
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, ri) => (
+                  <tr key={ri} style={{ background: ri % 2 === 0 ? 'var(--surface)' : 'var(--surface-raised)' }}>
+                    <td className="px-2 py-1 text-center font-mono"
+                      style={{ border: '1px solid var(--border-subtle)', color: 'var(--text-muted)', fontSize: 10 }}>{ri + 1}</td>
+                    {colLetters.map((letter, ci) => {
+                      const assigned = letterAssigned[letter]
+                      const dragMin = drag ? Math.min(drag.startRow, drag.endRow) : null
+                      const dragMax = drag ? Math.max(drag.startRow, drag.endRow) : null
+                      const inDragRange = drag?.active && drag.col === letter && ri >= dragMin && ri <= dragMax
+                      return (
+                        <td key={ci}
+                          onMouseDown={e => {
+                            if (!activeId) return
+                            e.preventDefault()
+                            setDrag({ col: letter, startRow: ri, endRow: ri, active: true })
+                          }}
+                          onMouseEnter={() => {
+                            setDrag(prev => {
+                              if (!prev?.active || prev.col !== letter) return prev
+                              return { ...prev, endRow: ri }
+                            })
+                          }}
+                          onMouseUp={() => {
+                            if (drag?.active) assignCol(drag.col)
+                          }}
+                          style={{
+                            border: '1px solid var(--border-subtle)',
+                            cursor: activeId ? 'crosshair' : 'default',
+                            color: 'var(--text)',
+                            ...(inDragRange
+                              ? { background: activeColDef.bg, color: activeColDef.text, outline: `2px solid ${activeColDef.text}`, outlineOffset: -2 }
+                              : assigned ? { background: assigned.bg + '55', color: assigned.text } : {}),
+                          }}>
+                          <div className="px-2 py-1 max-w-32 truncate" style={{ minHeight: 24 }}>{row[ci] || ''}</div>
+                        </td>
+                      )
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
+        )}
+    </div>
+  )
+}
+
+function SheetConfigCard({ sheet, idx, onChange, onRemove, expanded, onToggle }) {
+  const [tabNames, setTabNames] = useState([])
+  const [loadingTabs, setLoadingTabs] = useState(false)
+  const [sheetError, setSheetError] = useState(null)
+
+  useEffect(() => {
+    if (!sheet.spreadsheet_id) { setTabNames([]); return }
+    setLoadingTabs(true)
+    setSheetError(null)
+    getSheetNames(sheet.spreadsheet_id)
+      .then(setTabNames)
+      .catch(e => { setTabNames([]); setSheetError(e.message) })
+      .finally(() => setLoadingTabs(false))
+  }, [sheet.spreadsheet_id])
+
+  const currentYear = new Date().getFullYear()
+  const YEAR_OPTIONS = [currentYear, currentYear - 1, currentYear - 2, currentYear - 3]
+
+  function addPeriod() {
+    onChange({ ...sheet, periods: [...sheet.periods, { ...EMPTY_PERIOD }] })
+  }
+
+  function removePeriod(pi) {
+    onChange({ ...sheet, periods: sheet.periods.filter((_, i) => i !== pi) })
+  }
+
+  function updatePeriodPart(pi, part, val) {
+    const p = sheet.periods[pi]
+    const [month, year] = (p.period_key || '_').split('_')
+    const newMonth = part === 'month' ? val : (month || 'may')
+    const newYear  = part === 'year'  ? val : (year  || String(currentYear))
+    const periods = sheet.periods.map((pp, i) => i === pi ? { ...pp, period_key: `${newMonth}_${newYear}` } : pp)
+    onChange({ ...sheet, periods })
+  }
+
+  const label = sheet.tab_name
+    ? `${sheet.tab_name}`
+    : sheet.spreadsheet_id ? 'Sin pestaña' : 'Nueva hoja'
+
+  return (
+    <div className="rounded-xl overflow-hidden" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+      {/* Header — always visible, click to toggle */}
+      <div onClick={onToggle}
+        className="flex items-center justify-between px-4 py-3 cursor-pointer hover:opacity-80 transition-opacity"
+        style={{ background: 'var(--surface)' }}>
+        <div className="flex items-center gap-2">
+          <ChevronDown size={14} style={{ color: 'var(--text-muted)', transform: expanded ? 'rotate(0deg)' : 'rotate(-90deg)', transition: 'transform 0.15s' }} />
+          <p className="text-sm font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>
+            Hoja {idx + 1}
+            {sheet.tab_name && <span className="font-normal text-xs ml-2" style={{ color: 'var(--text-muted)' }}>{label}</span>}
+          </p>
         </div>
+        <button onClick={e => { e.stopPropagation(); onRemove() }} className="hover:opacity-70 p-1" style={{ color: 'var(--text-muted)' }}>
+          <Trash2 size={13} />
+        </button>
+      </div>
+
+      {/* Body — only when expanded */}
+      {expanded && <div className="px-4 pb-4 space-y-4" style={{ borderTop: '1px solid var(--border)' }}>
+
+      {/* Sheet ID */}
+      <div>
+        <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>URL o ID del Google Sheet</p>
+        <input
+          value={sheet.spreadsheet_id}
+          onChange={e => onChange({ ...sheet, spreadsheet_id: extractSheetId(e.target.value), tab_name: '', company_col: '', periods: sheet.periods.map(p => ({ ...p, finanzas_col: '', legal_col: '', tech_col: '' })) })}
+          placeholder="https://docs.google.com/spreadsheets/d/…"
+          className="w-full text-xs px-2.5 py-1.5 rounded-lg outline-none"
+          style={{ background: 'var(--surface-raised)', border: '1px solid var(--border)', color: 'var(--text)' }} />
+        {loadingTabs && <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>Cargando pestañas…</p>}
+        {sheetError && <p className="text-xs mt-1" style={{ color: '#DC2626' }}>{sheetError}</p>}
+      </div>
+
+      {/* Tab name */}
+      {(tabNames.length > 0 || sheet.tab_name) && (
+        <div>
+          <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>Pestaña</p>
+          {tabNames.length > 0 ? (
+            <div className="relative">
+              <select
+                value={sheet.tab_name}
+                onChange={e => onChange({ ...sheet, tab_name: e.target.value, company_col: '', periods: sheet.periods.map(p => ({ ...p, finanzas_col: '', legal_col: '', tech_col: '' })) })}
+                className="w-full text-xs px-2.5 py-1.5 rounded-lg appearance-none pr-7 outline-none"
+                style={{ background: 'var(--surface-raised)', border: '1px solid var(--border)', color: 'var(--text)' }}>
+                <option value="">Selecciona pestaña…</option>
+                {tabNames.map(t => <option key={t} value={t}>{t}</option>)}
+              </select>
+              <ChevronDown size={12} className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--text-muted)' }} />
+            </div>
+          ) : (
+            <input
+              value={sheet.tab_name}
+              onChange={e => onChange({ ...sheet, tab_name: e.target.value })}
+              placeholder="25/26 FINAL"
+              className="w-full text-xs px-2.5 py-1.5 rounded-lg outline-none"
+              style={{ background: 'var(--surface-raised)', border: '1px solid var(--border)', color: 'var(--text)' }} />
+          )}
+        </div>
+      )}
+
+      {/* Period keys — define period names before mapping columns */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <p className="text-xs font-medium" style={{ color: 'var(--text)' }}>Períodos de auditoría</p>
+          <button onClick={addPeriod}
+            className="flex items-center gap-1 text-xs hover:opacity-70"
+            style={{ color: 'var(--text-muted)' }}>
+            <Plus size={12} /> Añadir
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {sheet.periods.map((p, pi) => {
+            const pal = PERIOD_PALETTES[pi % PERIOD_PALETTES.length]
+            const [month, year] = (p.period_key || '_').split('_')
+            return (
+              <div key={pi} className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5"
+                style={{ background: 'var(--surface-raised)', border: '1px solid var(--border)' }}>
+                <span className="w-2 h-2 rounded-full flex-shrink-0"
+                  style={{ background: pal.bg, border: `1px solid ${pal.text}` }} />
+                <div className="relative">
+                  <select value={month || 'may'} onChange={e => updatePeriodPart(pi, 'month', e.target.value)}
+                    className="text-xs appearance-none pr-4 outline-none bg-transparent"
+                    style={{ color: 'var(--text)' }}>
+                    <option value="may">Mayo</option>
+                    <option value="nov">Noviembre</option>
+                  </select>
+                  <ChevronDown size={10} className="absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--text-muted)' }} />
+                </div>
+                <div className="relative">
+                  <select value={year || String(currentYear)} onChange={e => updatePeriodPart(pi, 'year', e.target.value)}
+                    className="text-xs appearance-none pr-4 outline-none bg-transparent"
+                    style={{ color: 'var(--text)' }}>
+                    {YEAR_OPTIONS.map(y => <option key={y} value={String(y)}>{y}</option>)}
+                  </select>
+                  <ChevronDown size={10} className="absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--text-muted)' }} />
+                </div>
+                {sheet.periods.length > 1 && (
+                  <button onClick={() => removePeriod(pi)} className="hover:opacity-70 ml-1" style={{ color: 'var(--text-muted)' }}>
+                    <Trash2 size={11} />
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* Interactive column mapper */}
+      {sheet.tab_name && (
+        <AuditSheetMapper sheet={sheet} onChange={onChange} />
+      )}
+
+      </div>}
+    </div>
+  )
+}
+
+function AuditsAdminTab({ onSaved }) {
+  const [sheets, setSheets] = useState([])
+  const [saving, setSaving] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [expandedIdx, setExpandedIdx] = useState(0)
+
+  useEffect(() => {
+    getAuditSheetConfig().then(cfg => {
+      if (cfg?.sheets?.length) setSheets(cfg.sheets)
+      else setSheets([{ ...EMPTY_SHEET, periods: [{ ...EMPTY_PERIOD }] }])
+      setLoading(false)
+    })
+  }, [])
+
+  async function save() {
+    setSaving(true)
+    setExpandedIdx(null)
+    await saveAuditSheetConfig({ sheets })
+    invalidateAuditCache()
+    setSaving(false)
+    onSaved()
+  }
+
+  function updateSheet(i, val) {
+    setSheets(prev => prev.map((s, idx) => idx === i ? val : s))
+  }
+
+  function addSheet() {
+    setSheets(prev => {
+      setExpandedIdx(prev.length)
+      return [...prev, { ...EMPTY_SHEET, periods: [{ ...EMPTY_PERIOD }] }]
+    })
+  }
+
+  function removeSheet(i) {
+    setSheets(prev => prev.filter((_, idx) => idx !== i))
+  }
+
+  if (loading) return <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Cargando…</p>
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+        Configura las hojas de Google Sheets de donde se leen los resultados de auditorías. Los datos se actualizan automáticamente desde las hojas.
+      </p>
+
+      {sheets.map((s, i) => (
+        <SheetConfigCard key={i} sheet={s} idx={i}
+          expanded={expandedIdx === i}
+          onToggle={() => setExpandedIdx(expandedIdx === i ? null : i)}
+          onChange={val => updateSheet(i, val)}
+          onRemove={() => removeSheet(i)} />
       ))}
+
+      <div className="flex items-center gap-3">
+        <button onClick={addSheet}
+          className="flex items-center gap-1.5 text-sm px-3 py-2 rounded-xl hover:opacity-70"
+          style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}>
+          <Plus size={14} /> Añadir hoja
+        </button>
+        <button onClick={save} disabled={saving}
+          className="flex items-center gap-1.5 text-sm px-3 py-2 rounded-xl hover:opacity-70 disabled:opacity-40"
+          style={{ background: 'var(--text)', color: '#fff' }}>
+          <Save size={14} /> {saving ? 'Guardando…' : 'Guardar configuración'}
+        </button>
+      </div>
     </div>
   )
 }
@@ -1641,7 +2034,7 @@ export default function Admin() {
       {activeTab === 'companies' && <CompaniesTab />}
       {activeTab === 'snapshots' && <SnapshotSchedulesTab />}
       {activeTab === 'laners' && <LanersTab />}
-      {activeTab === 'audits' && <AuditsAdminTab />}
+      {activeTab === 'audits' && <AuditsAdminTab onSaved={() => {}} />}
     </div>
   )
 }
