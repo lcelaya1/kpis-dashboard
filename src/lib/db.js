@@ -180,6 +180,29 @@ export async function addManualEntries(rows) {
   await Promise.all(rows.map(row => addDoc(collection(db, 'manual_kpi_entries'), row)))
 }
 
+// ─── Audit Drive Links ────────────────────────────────────────────────────────
+
+export async function getDriveLinks() {
+  const snap = await getDoc(doc(db, 'settings', 'drive_links'))
+  return snap.exists() ? (snap.data().links || {}) : {}
+}
+
+export async function saveDriveLinks(links) {
+  await setDoc(doc(db, 'settings', 'drive_links'), {
+    links,
+    synced_at: serverTimestamp(),
+  })
+}
+
+export async function getDriveLinksManual() {
+  const snap = await getDoc(doc(db, 'settings', 'drive_links_manual'))
+  return snap.exists() ? (snap.data().links || {}) : {}
+}
+
+export async function saveDriveLinksManual(links) {
+  await setDoc(doc(db, 'settings', 'drive_links_manual'), { links })
+}
+
 // ─── Audit Sheet Config ───────────────────────────────────────────────────────
 
 export async function getAuditSheetConfig() {

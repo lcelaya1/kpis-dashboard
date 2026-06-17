@@ -2,8 +2,9 @@ import { useState, useEffect } from 'react'
 import { Lock, Trash2, Save, TestTube, Camera, ChevronDown, RefreshCw, UserX, UserCheck, AlertTriangle, Plus } from 'lucide-react'
 import { db } from '../lib/firebase'
 import { collection, getDocs, query, where } from 'firebase/firestore'
-import { deleteSnapshotSchedule, getCompanies, saveCompany, getLaners, addLaner, deactivateLaner, getAllAudits, saveSnapshotSchedule, upsertAudit, upsertSnapshot, getSnapshot, setSnapshotLocked, addManualEntries, updateExcludedLaners, updateLanerConfig, getAuditSheetConfig, saveAuditSheetConfig } from '../lib/db'
+import { deleteSnapshotSchedule, getCompanies, saveCompany, getLaners, addLaner, deactivateLaner, getAllAudits, saveSnapshotSchedule, upsertAudit, upsertSnapshot, getSnapshot, setSnapshotLocked, addManualEntries, updateExcludedLaners, updateLanerConfig, getAuditSheetConfig, saveAuditSheetConfig, getDriveLinks, saveDriveLinks, getDriveLinksManual, saveDriveLinksManual } from '../lib/db'
 import { invalidateAuditCache } from '../lib/auditSheet'
+import { getDriveToken, syncDriveLinks } from '../lib/drive'
 import { fetchAllLeiners, fetchAllLeinersWithBajas } from '../lib/airtable'
 import { getSheets } from '../lib/sheets'
 import { useCompanies } from '../hooks/useCompanies'
@@ -1028,6 +1029,9 @@ function autoMatch(airtableName, firstName, sheetNames, usedNames = new Set()) {
 function LanersTab() {
   const { companies, reload: reloadCompanies } = useCompanies()
   const [selectedCompanyId, setSelectedCompanyId] = useState('')
+  useEffect(() => {
+    if (!selectedCompanyId && companies.length > 0) setSelectedCompanyId(companies[0].id)
+  }, [companies])
   const [selectedSheetIndex, setSelectedSheetIndex] = useState(0)
   const [hasAutoVinculado, setHasAutoVinculado] = useState(false)
   const [confirmRevincular, setConfirmRevincular] = useState(false)
@@ -1911,7 +1915,6 @@ function AuditsAdminTab({ onSaved }) {
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(true)
   const [expandedIdx, setExpandedIdx] = useState(0)
-
   useEffect(() => {
     getAuditSheetConfig().then(cfg => {
       if (cfg?.sheets?.length) setSheets(cfg.sheets)
@@ -1960,7 +1963,7 @@ function AuditsAdminTab({ onSaved }) {
           onRemove={() => removeSheet(i)} />
       ))}
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 flex-wrap">
         <button onClick={addSheet}
           className="flex items-center gap-1.5 text-sm px-3 py-2 rounded-xl hover:opacity-70"
           style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}>
@@ -1976,11 +1979,311 @@ function AuditsAdminTab({ onSaved }) {
   )
 }
 
+// ─── Informes de Auditorías Tab ───────────────────────────────────────────────
+
+const INFORME_PERIODS = [
+  { key: 'nov_2025', label: 'Nov 25' },
+  { key: 'may_2026', label: 'May 26' },
+]
+const INFORME_TYPES = [
+  { key: 'finanzas', label: 'Finanzas', bg: FINANZAS_PALETTE.bg, color: FINANZAS_PALETTE.text },
+  { key: 'legal',    label: 'Legal',    bg: LEGAL_PALETTE.bg,    color: LEGAL_PALETTE.text },
+  { key: 'tech',     label: 'Tech',     bg: TECH_PALETTE.bg,     color: TECH_PALETTE.text },
+]
+
+function InformesTab() {
+  const { companies } = useCompanies()
+  const [links, setLinks] = useState({})
+  const [manualLinks, setManualLinks] = useState({})   // manual overrides, survive sync
+  const [edits, setEdits] = useState({})               // unsaved in-session edits
+  const [selectedPeriod, setSelectedPeriod] = useState('may_2026')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [saveStatus, setSaveStatus] = useState(null)
+  const [syncing, setSyncing] = useState(false)
+  const [syncStatus, setSyncStatus] = useState(null)
+
+  function loadLinks() {
+    setLoading(true)
+    Promise.all([getDriveLinks(), getDriveLinksManual()])
+      .then(([auto, manual]) => { setLinks(auto || {}); setManualLinks(manual || {}); setLoading(false) })
+      .catch(() => setLoading(false))
+  }
+
+  useEffect(() => { loadLinks() }, [])
+
+  async function syncDrive() {
+    setSyncing(true)
+    setSyncStatus(null)
+    try {
+      const token = await getDriveToken()
+      const newLinks = await syncDriveLinks(token)
+      await saveDriveLinks(newLinks)
+      // Only update auto links — manual overrides and unsaved edits are preserved
+      setLinks(newLinks)
+      setSyncStatus({ count: Object.keys(newLinks).length })
+      setTimeout(() => setSyncStatus(null), 3000)
+    } catch (e) {
+      setSyncStatus({ error: e.message })
+      setTimeout(() => setSyncStatus(null), 5000)
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  // Drive files for a given type + period, for dropdown options
+  function filesForType(typeKey, periodKey) {
+    const typeKeywords = { finanzas: ['financier', 'finanzas'], legal: ['legal'], tech: ['tech', 'tecnol'] }
+    const keywords = typeKeywords[typeKey] || [typeKey]
+    const [pm, py] = (periodKey || '').split('_')
+    const periodMonths = { may: ['mayo', 'may'], nov: ['noviembre', 'nov', 'november'] }
+    const monthVariants = periodMonths[pm] || []
+    const inPeriod = new Map()
+    const outOfPeriod = new Map()
+    for (const [key, val] of Object.entries(links)) {
+      const parts = key.split('__')
+      const matchesType = parts[1] === typeKey || keywords.some(k => val.fileName.toLowerCase().includes(k))
+      if (!matchesType) continue
+      if (typeKey === 'finanzas' && !val.fileName.toLowerCase().endsWith('.pdf')) continue
+      const keyPeriod = parts[2]
+      const fn = val.fileName.toLowerCase()
+      const matchesPeriod = keyPeriod === periodKey ||
+        (py && fn.includes(py) && monthVariants.some(m => fn.includes(m)))
+      if (matchesPeriod) inPeriod.set(val.url, val)
+      else outOfPeriod.set(val.url, val)
+    }
+    const sorted = (map) => [...map.values()].sort((a, b) => a.fileName.localeCompare(b.fileName))
+    return [
+      ...sorted(inPeriod),
+      ...sorted(outOfPeriod).map(f => ({ ...f, otherPeriod: true })),
+    ]
+  }
+
+  // URLs already assigned to some company for a given type+period (excluding a specific company)
+  function takenUrls(typeKey, excludeCompanyName) {
+    const taken = new Set()
+    for (const c of companies) {
+      if (c.name === excludeCompanyName) continue
+      const assignment = getAssignment(c.name, typeKey)
+      if (assignment) taken.add(assignment.url)
+    }
+    return taken
+  }
+
+  // Auto-match: key-based first, then filename-based fallback
+  function autoMatch(companyName, typeKey, periodKey) {
+    const name = companyName.trim().toLowerCase()
+    const exact = links[`${name}__${typeKey}__${periodKey}`]
+    if (exact) return exact
+
+    // Key-based fuzzy
+    for (const [key, val] of Object.entries(links)) {
+      const [kc, kt, kp] = key.split('__')
+      if (kt !== typeKey || kp !== periodKey) continue
+      if (name.includes(kc) || kc.includes(name)) return val
+    }
+
+    // Filename-based fallback: company name + period year + type keyword in filename
+    const typeKeywords = { finanzas: ['financier', 'finanzas'], legal: ['legal'], tech: ['tech', 'tecnol'] }
+    const [periodMonth, periodYear] = periodKey.split('_')
+    const keywords = typeKeywords[typeKey] || [typeKey]
+    const nameWords = name.split(/\s+/).filter(w => w.length > 2)
+
+    for (const val of Object.values(links)) {
+      const fn = val.fileName.toLowerCase()
+      if (!fn.includes(periodYear)) continue
+      if (!keywords.some(k => fn.includes(k))) continue
+      if (nameWords.some(w => fn.includes(w))) return val
+    }
+
+    return null
+  }
+
+  // Get current assignment: edits → saved manual overrides → auto-match from Drive
+  function getAssignment(companyName, typeKey) {
+    const editKey = `${companyName.toLowerCase().trim()}__${typeKey}__${selectedPeriod}`
+    if (editKey in edits) return edits[editKey] || null
+    if (manualLinks[editKey]) return manualLinks[editKey]
+    return autoMatch(companyName, typeKey, selectedPeriod)
+  }
+
+  function setAssignment(companyName, typeKey, url) {
+    const editKey = `${companyName.toLowerCase().trim()}__${typeKey}__${selectedPeriod}`
+    const allFiles = { ...links, ...manualLinks }
+    const file = url ? Object.values(allFiles).find(v => v.url === url) || null : null
+    setEdits(prev => ({ ...prev, [editKey]: file || '' }))
+  }
+
+  async function save() {
+    setSaving(true)
+    setSaveStatus(null)
+    try {
+      // Merge edits into manualLinks (separate from auto Drive links)
+      const newManual = { ...manualLinks }
+      for (const [key, val] of Object.entries(edits)) {
+        if (!val) delete newManual[key]
+        else newManual[key] = val
+      }
+      await saveDriveLinksManual(newManual)
+      setManualLinks(newManual)
+      setEdits({})
+      setSaveStatus('ok')
+      setTimeout(() => setSaveStatus(null), 3000)
+    } catch (e) {
+      setSaveStatus('error')
+      setTimeout(() => setSaveStatus(null), 5000)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const [expandedType, setExpandedType] = useState(null)
+
+  const hasEdits = Object.keys(edits).length > 0
+  const linkedInPeriod = INFORME_TYPES.reduce((n, t) =>
+    n + companies.filter(c => getAssignment(c.name, t.key)).length, 0)
+  const totalInPeriod = companies.length * INFORME_TYPES.length
+
+  if (loading) return <p className="text-sm py-4" style={{ color: 'var(--text-muted)' }}>Cargando informes…</p>
+
+  return (
+    <div className="space-y-5">
+      {/* Header row */}
+      <div className="flex items-center gap-3 flex-wrap">
+        <Sel value={selectedPeriod} onChange={e => setSelectedPeriod(e.target.value)} className="max-w-xs">
+          {INFORME_PERIODS.map(p => (
+            <option key={p.key} value={p.key}>{p.label}</option>
+          ))}
+        </Sel>
+        <span className="text-xs px-2.5 py-1 rounded-full" style={{ background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
+          {linkedInPeriod} / {totalInPeriod} vinculados
+        </span>
+        <div style={{ flex: 1 }} />
+        <button onClick={syncDrive} disabled={syncing || saving}
+          className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg disabled:opacity-40 hover:opacity-70"
+          style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}>
+          <RefreshCw size={12} className={syncing ? 'animate-spin' : ''} />
+          {syncing ? 'Sincronizando…' : 'Sincronizar Drive'}
+        </button>
+        {hasEdits && (
+          <button onClick={save} disabled={saving}
+            className="flex items-center gap-1.5 text-sm px-3 py-2 rounded-xl hover:opacity-70 disabled:opacity-40"
+            style={{ background: 'var(--text)', color: '#fff' }}>
+            <Save size={14} /> {saving ? 'Guardando…' : 'Guardar cambios'}
+          </button>
+        )}
+      </div>
+      {syncStatus && (
+        <p className="text-sm px-3 py-2 rounded-lg" style={syncStatus.error
+          ? { background: '#FEE2E2', color: '#991B1B' }
+          : { background: '#DCFCE7', color: '#166534' }}>
+          {syncStatus.error ? `Error al sincronizar: ${syncStatus.error}` : `Drive sincronizado — ${syncStatus.count} informes enlazados`}
+        </p>
+      )}
+
+      {saveStatus === 'ok' && (
+        <p className="text-sm px-3 py-2 rounded-lg" style={{ background: '#DCFCE7', color: '#166534' }}>
+          Vínculos guardados correctamente
+        </p>
+      )}
+      {saveStatus === 'error' && (
+        <p className="text-sm px-3 py-2 rounded-lg" style={{ background: '#FEE2E2', color: '#991B1B' }}>
+          Error al guardar. Inténtalo de nuevo.
+        </p>
+      )}
+
+      {/* One accordion per audit type */}
+      <div className="space-y-2">
+        {INFORME_TYPES.map(t => {
+          const options = filesForType(t.key, selectedPeriod)
+          const linked = companies.filter(c => getAssignment(c.name, t.key)).length
+          const total = companies.length
+          const allLinked = linked === total
+          const open = expandedType === t.key
+
+          return (
+            <div key={t.key} className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)', background: 'var(--surface)' }}>
+              {/* Type header */}
+              <button
+                onClick={() => setExpandedType(open ? null : t.key)}
+                className="w-full flex items-center gap-3 px-4 py-3 text-left hover:opacity-80 transition-opacity"
+                style={{ background: 'var(--surface)' }}>
+                <span className="text-sm font-semibold flex-1" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>
+                  {t.label}
+                </span>
+                <span className="text-xs px-2 py-0.5 rounded-full"
+                  style={{
+                    background: allLinked ? '#DCFCE7' : linked > 0 ? '#FEF9C3' : 'var(--surface-raised)',
+                    color: allLinked ? '#166534' : linked > 0 ? '#854D0E' : 'var(--text-muted)',
+                    border: `1px solid ${allLinked ? '#BBF7D0' : linked > 0 ? '#FDE68A' : 'var(--border)'}`,
+                  }}>
+                  {linked}/{total} vinculados
+                </span>
+                <ChevronDown size={15} style={{ opacity: 0.4, flexShrink: 0, transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />
+              </button>
+
+              {/* Expanded: one row per company */}
+              {open && (
+                <div style={{ borderTop: '1px solid var(--border)' }}>
+                  {companies.map((c, ci) => {
+                    const assignment = getAssignment(c.name, t.key)
+                    const isEdited = `${c.name.toLowerCase().trim()}__${t.key}__${selectedPeriod}` in edits
+                    const taken = takenUrls(t.key, c.name)
+                    const availableOptions = options.filter(f => !taken.has(f.url) || f.url === assignment?.url)
+                    return (
+                      <div key={c.id} className="flex items-center gap-3 px-4 py-2.5"
+                        style={{ borderTop: ci > 0 ? '1px solid var(--border)' : 'none', background: ci % 2 === 0 ? 'var(--surface-raised)' : 'var(--surface)' }}>
+                        <span className="text-sm font-medium w-28 shrink-0 flex items-center gap-1.5" style={{ color: assignment ? 'var(--text)' : 'var(--text-muted)' }}>
+                          {c.name}
+                          {isEdited && <span className="text-xs px-1 py-0.5 rounded" style={{ background: '#FEF9C3', color: '#854D0E' }}>·</span>}
+                        </span>
+                        <div className="relative flex-1">
+                          <select
+                            value={assignment?.url || ''}
+                            onChange={e => setAssignment(c.name, t.key, e.target.value)}
+                            className="appearance-none w-full text-sm px-3 py-1.5 pr-8 rounded-lg"
+                            style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: assignment ? 'var(--text)' : 'var(--text-muted)' }}>
+                            <option value="">Sin informe</option>
+                            {availableOptions.filter(f => !f.otherPeriod).map(f => (
+                              <option key={f.url} value={f.url}>{f.fileName}</option>
+                            ))}
+                            {availableOptions.some(f => f.otherPeriod) && (
+                              <option disabled>── Otros periodos ──</option>
+                            )}
+                            {availableOptions.filter(f => f.otherPeriod).map(f => (
+                              <option key={f.url} value={f.url}>{f.fileName}</option>
+                            ))}
+                          </select>
+                          <div className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 opacity-40">
+                            <ChevronDown size={13} />
+                          </div>
+                        </div>
+                        {assignment && (
+                          <a href={assignment.url} target="_blank" rel="noopener noreferrer"
+                            className="text-xs hover:opacity-70 whitespace-nowrap"
+                            style={{ color: t.color, textDecoration: 'none' }}>
+                            Abrir ↗
+                          </a>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 // ─── Main Admin View ──────────────────────────────────────────────────────────
 const TABS = [
   { key: 'companies', label: 'Empresas' },
   { key: 'laners', label: 'LEINNers' },
   { key: 'audits', label: 'Auditorías' },
+  { key: 'informes', label: 'Informes' },
   { key: 'snapshots', label: 'Snapshots' },
 ]
 
@@ -2035,6 +2338,7 @@ export default function Admin() {
       {activeTab === 'snapshots' && <SnapshotSchedulesTab />}
       {activeTab === 'laners' && <LanersTab />}
       {activeTab === 'audits' && <AuditsAdminTab onSaved={() => {}} />}
+      {activeTab === 'informes' && <InformesTab />}
     </div>
   )
 }

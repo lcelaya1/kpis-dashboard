@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react'
 import { Download, RefreshCw, ChevronDown, Check } from 'lucide-react'
 import { useCompanies } from '../hooks/useCompanies'
 import { fetchAuditSheetData, getCompanyAudits } from '../lib/auditSheet'
+import { getDriveLinks } from '../lib/db'
+import { findDriveLink } from '../lib/drive'
 
 const PERIODS = [
   { key: 'may_2025', label: 'May 25' },
@@ -28,6 +30,7 @@ const LAB_SHORT = { Barcelona: 'BCN', Madrid: 'MAD', Málaga: 'MLG' }
 export default function Audits() {
   const { companies } = useCompanies()
   const [sheetData, setSheetData]   = useState(null)
+  const [driveLinks, setDriveLinks] = useState({})
   const [loading, setLoading]       = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError]           = useState(null)
@@ -36,6 +39,8 @@ export default function Audits() {
   const [selectedPeriods, setSelectedPeriods] = useState(['nov_2025', 'may_2026'])
   const [periodOpen, setPeriodOpen] = useState(false)
   const periodRef = useRef(null)
+
+  useEffect(() => { getDriveLinks().then(setDriveLinks).catch(() => {}) }, [])
 
   async function load(force = false) {
     try {
@@ -256,12 +261,21 @@ export default function Audits() {
                   TYPES.map((t, ti) => {
                     const r = getResult(c, t.key, p.key)
                     const s = RESULT_STYLES[r]
+                    const driveUrl = findDriveLink(driveLinks, c.name, t.key, p.key)
                     return (
                       <td key={`${p.key}-${t.key}`} className="px-2 py-2.5 text-center"
                         style={{ borderRight: (ti === TYPES.length - 1 && pi < visiblePeriods.length - 1) ? '1px solid var(--border)' : 'none' }}>
-                        <span className="inline-block px-2 py-1 rounded-full text-xs font-medium" style={s}>
-                          {RESULT_LABELS[r]}
-                        </span>
+                        {driveUrl ? (
+                          <a href={driveUrl} target="_blank" rel="noopener noreferrer"
+                            className="inline-block px-2 py-1 rounded-full text-xs font-medium hover:opacity-75 transition-opacity"
+                            style={{ ...s, textDecoration: 'none' }}>
+                            {RESULT_LABELS[r]}
+                          </a>
+                        ) : (
+                          <span className="inline-block px-2 py-1 rounded-full text-xs font-medium" style={s}>
+                            {RESULT_LABELS[r]}
+                          </span>
+                        )}
                       </td>
                     )
                   })
