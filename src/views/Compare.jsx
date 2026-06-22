@@ -56,7 +56,7 @@ export default function Compare() {
   return (
     <div className="max-w-6xl mx-auto px-6 py-8 space-y-6">
       <div>
-        <h1 className="text-2xl" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>Comparar Snapshots</h1>
+        <h1 className="text-2xl" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>Comparar Snapshots</h1>
         <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>Compara los KPIs entre períodos</p>
       </div>
 
@@ -107,7 +107,7 @@ export default function Compare() {
           </div>
 
           <div className="rounded-xl p-5" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-            <h3 className="text-base font-medium mb-5" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>Comparación por KPI</h3>
+            <h3 className="text-base font-medium mb-5" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>Comparación por KPI</h3>
             <ResponsiveContainer width="100%" height={280}>
               <BarChart data={chartData} margin={{ top: 0, right: 10, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />

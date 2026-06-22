@@ -32,7 +32,7 @@ export default function CompanyCard({ company, kpiData, audits, lastUpdated }) {
       >
         {/* Header */}
         <div className="flex items-baseline justify-between gap-3 min-w-0">
-          <h3 className="font-medium text-sm truncate" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{company.name}</h3>
+          <h3 className="font-medium text-sm truncate" style={{ color: 'var(--text)' }}>{company.name}</h3>
           <span className="text-xs shrink-0" style={{ color: 'var(--text-muted)' }}>{LAB_SHORT[company.lab] || company.lab} · {ACTIVE_COHORT_YEAR}</span>
         </div>
 

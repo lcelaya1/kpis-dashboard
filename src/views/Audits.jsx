@@ -130,7 +130,7 @@ export default function Audits() {
       {/* Header */}
       <div className="flex items-start justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-2xl" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>Auditorías</h1>
+          <h1 className="text-2xl" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>Auditorías</h1>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={exportCSV} disabled={loading}

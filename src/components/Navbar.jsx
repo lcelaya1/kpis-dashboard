@@ -14,7 +14,7 @@ export default function Navbar() {
       <div className="max-w-6xl mx-auto px-6 flex items-center gap-1 h-13">
         <Link to="/" className="flex items-center gap-2 mr-8">
           <BarChart3 size={17} style={{ color: 'var(--accent)' }} />
-          <span className="font-semibold text-sm" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>LEINN KPIs</span>
+          <span className="font-semibold text-sm" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>LEINN KPIs</span>
         </Link>
         {NAV.map(({ to, icon: Icon, label }) => {
           const active = to === '/' ? pathname === '/' : pathname.startsWith(to)

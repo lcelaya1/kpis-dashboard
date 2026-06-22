@@ -1,6 +1,23 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'Rubik';
+  src: url('./fonts/Rubik-VariableFont_wght.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Rubik';
+  src: url('./fonts/Rubik-Italic-VariableFont_wght.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+
 :root {
+  --font-sans: 'Rubik', system-ui, -apple-system, sans-serif;
   --bg: #F7F7F2;
   --surface: #FFFFFF;
   --surface-raised: #F2F2ED;
@@ -17,7 +34,7 @@ body {
   margin: 0;
   background-color: var(--bg);
   color: var(--text);
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: 'Rubik', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -30,6 +47,6 @@ body {
 }
 
 h1, h2, h3 {
-  font-family: 'Lora', Georgia, serif;
+  font-family: 'Rubik', system-ui, -apple-system, sans-serif;
   font-weight: 500;
 }

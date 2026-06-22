@@ -119,7 +119,7 @@ export default function Overview() {
         {aggregates.map(({ key, value, target, pct }) => (
           <div key={key} className="rounded-xl p-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
             <p className="text-xs uppercase tracking-widest mb-2" style={{ color: 'var(--text-muted)', letterSpacing: '0.08em' }}>{KPI_LABELS[key]}</p>
-            <p className="text-lg font-semibold leading-tight" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{formatValue(value, KPI_FORMAT[key])}</p>
+            <p className="text-lg font-semibold leading-tight" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>{formatValue(value, KPI_FORMAT[key])}</p>
             <p className="text-xs mt-0.5 mb-2" style={{ color: 'var(--text-muted)' }}>de {formatValue(target, KPI_FORMAT[key])}</p>
             <div className="rounded-full h-1" style={{ backgroundColor: 'var(--border)' }}>
               <div className={`h-1 rounded-full ${pctBg(pct)}`} style={{ width: `${Math.min(pct, 100)}%` }} />

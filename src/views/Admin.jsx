@@ -404,7 +404,7 @@ function SnapshotSchedulesTab() {
     return (
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{title}</h3>
+          <h3 className="text-sm font-medium" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>{title}</h3>
           {title === 'Programados' && <Btn onClick={addDraft}><Plus size={13} /> Añadir snapshot</Btn>}
         </div>
         {items.length === 0 && (
@@ -468,7 +468,7 @@ function SnapshotSchedulesTab() {
             style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: '0 20px 40px rgba(0,0,0,0.18)' }}
           >
             <div>
-              <h3 className="text-lg" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>Eliminar snapshot</h3>
+              <h3 className="text-lg" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>Eliminar snapshot</h3>
               <p className="text-sm mt-2" style={{ color: 'var(--text-muted)' }}>
                 ¿Seguro que quieres eliminar {confirmDelete.label}?
               </p>
@@ -909,7 +909,7 @@ function CompaniesTab() {
           <div className="flex items-center justify-between px-4 py-3 cursor-pointer" style={{ background: 'var(--surface)' }}
             onClick={() => editing === company.id ? setEditing(null) : startEdit(company)}>
             <div className="flex items-center gap-3">
-              <span className="text-sm font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{company.name}</span>
+              <span className="text-sm font-medium" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>{company.name}</span>
               <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{LAB_SHORT[company.lab] || company.lab} · {ACTIVE_COHORT_YEAR}</span>
             </div>
             <div className="flex items-center gap-2">
@@ -1361,7 +1361,7 @@ function LanersTab() {
 
           {bajas.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-sm font-medium flex items-baseline gap-2" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>
+              <h3 className="text-sm font-medium flex items-baseline gap-2" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>
                 Bajas en Airtable
                 <span className="text-xs font-normal" style={{ color: 'var(--text-muted)', fontFamily: 'inherit' }}>(LPs/BPs/OBVs nunca cuentan · vincula a la hoja para decidir si su Facturación/Beneficio cuenta)</span>
               </h3>
@@ -1420,7 +1420,7 @@ function LanersTab() {
 
           {unlinked.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-sm font-medium flex items-baseline gap-2" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>
+              <h3 className="text-sm font-medium flex items-baseline gap-2" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>
                 Solo en hoja
                 <span className="text-xs font-normal" style={{ color: 'var(--text-muted)', fontFamily: 'inherit' }}>(nombres en la hoja KPI sin registro en Airtable)</span>
               </h3>
@@ -1453,7 +1453,7 @@ function LanersTab() {
           <div className="w-full max-w-md rounded-2xl p-6 space-y-4"
             style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: '0 20px 40px rgba(0,0,0,0.18)' }}>
             <div>
-              <h3 className="text-lg" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>Revincular nombres</h3>
+              <h3 className="text-lg" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>Revincular nombres</h3>
               <p className="text-sm mt-2" style={{ color: 'var(--text-muted)' }}>
                 Esto sobreescribirá los vínculos actuales con los resultados del auto-match. Los cambios manuales que hayas hecho se perderán.
               </p>
@@ -1529,12 +1529,12 @@ function ManualEntryTab() {
       {selectedCompany && (
         <div className="space-y-4">
           <div className="rounded-xl p-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-            <h3 className="text-sm font-medium mb-3" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>KPIs empresa</h3>
+            <h3 className="text-sm font-medium mb-3" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>KPIs empresa</h3>
             <KpiInputs entry={companyEntry} setEntry={setCompanyEntry} />
           </div>
           {laners.map(l => (
             <div key={l.id} className="rounded-xl p-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-              <h3 className="text-sm font-medium mb-3" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{l.name}</h3>
+              <h3 className="text-sm font-medium mb-3" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>{l.name}</h3>
               <KpiInputs entry={lanerEntries[l.id] || {}} setEntry={e => setLanerEntries({ ...lanerEntries, [l.id]: e })} />
             </div>
           ))}
@@ -1800,7 +1800,7 @@ function SheetConfigCard({ sheet, idx, onChange, onRemove, expanded, onToggle })
         style={{ background: 'var(--surface)' }}>
         <div className="flex items-center gap-2">
           <ChevronDown size={14} style={{ color: 'var(--text-muted)', transform: expanded ? 'rotate(0deg)' : 'rotate(-90deg)', transition: 'transform 0.15s' }} />
-          <p className="text-sm font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>
+          <p className="text-sm font-medium" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>
             Hoja {idx + 1}
             {sheet.tab_name && <span className="font-normal text-xs ml-2" style={{ color: 'var(--text-muted)' }}>{label}</span>}
           </p>
@@ -2208,7 +2208,7 @@ function InformesTab() {
                 onClick={() => setExpandedType(open ? null : t.key)}
                 className="w-full flex items-center gap-3 px-4 py-3 text-left hover:opacity-80 transition-opacity"
                 style={{ background: 'var(--surface)' }}>
-                <span className="text-sm font-semibold flex-1" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>
+                <span className="text-sm font-semibold flex-1" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>
                   {t.label}
                 </span>
                 <span className="text-xs px-2 py-0.5 rounded-full"
@@ -2296,7 +2296,7 @@ export default function Admin() {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg)' }}>
         <div className="rounded-2xl p-8 w-full max-w-sm space-y-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: '0 8px 24px rgba(0,0,0,0.06)' }}>
-          <div className="flex items-center gap-2 font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>
+          <div className="flex items-center gap-2 font-medium" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>
             <Lock size={16} style={{ color: 'var(--text-secondary)' }} />
             Acceso Admin
           </div>
@@ -2317,7 +2317,7 @@ export default function Admin() {
 
   return (
     <div className="max-w-4xl mx-auto px-6 py-8 space-y-6">
-      <h1 className="text-2xl" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>Administración</h1>
+      <h1 className="text-2xl" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>Administración</h1>
 
       <div className="flex gap-0.5 p-1 rounded-xl w-fit" style={{ background: 'var(--surface-raised)', border: '1px solid var(--border)' }}>
         {TABS.map(({ key, label }) => (

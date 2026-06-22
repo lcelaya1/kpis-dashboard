@@ -96,7 +96,7 @@ function SnapshotView({ companyId, snapshotLabel, company, scheduledAt, bajasCou
 
   if (!data) return (
     <div className="rounded-xl p-16 text-center space-y-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-      <p className="text-lg font-medium" style={{ color: 'var(--text-secondary)', fontFamily: 'Lora, serif' }}>Pendiente</p>
+      <p className="text-lg font-medium" style={{ color: 'var(--text-secondary)', fontFamily: 'Rubik, sans-serif' }}>Pendiente</p>
       {isScheduledInFuture ? (
         <>
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
@@ -107,7 +107,7 @@ function SnapshotView({ companyId, snapshotLabel, company, scheduledAt, bajasCou
             <span className="text-xs uppercase tracking-widest" style={{ color: 'var(--text-muted)', letterSpacing: '0.08em' }}>
               Cuenta atrás
             </span>
-            <span className="text-lg font-medium tabular-nums" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>
+            <span className="text-lg font-medium tabular-nums" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>
               {formatCountdown(scheduledAt, now)}
             </span>
           </div>
@@ -281,12 +281,12 @@ function LanersCountCard({ active, bajas }) {
     <div className="rounded-2xl p-4 flex flex-col gap-3" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
       <div className="space-y-1">
         <p className="text-xs uppercase tracking-widest" style={{ color: 'var(--text-muted)', letterSpacing: '0.08em' }}>LEINNers</p>
-        <p className="text-xl font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{active}</p>
+        <p className="text-xl font-medium" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>{active}</p>
       </div>
       <div style={{ borderTop: '1px solid var(--border)' }} />
       <div className="space-y-1">
         <p className="text-xs uppercase tracking-widest" style={{ color: 'var(--text-muted)', letterSpacing: '0.08em' }}>Bajas</p>
-        <p className="text-xl font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{bajas}</p>
+        <p className="text-xl font-medium" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>{bajas}</p>
       </div>
     </div>
   )
@@ -351,7 +351,7 @@ function LiveView({ company, onData, bajasCount = 0 }) {
       {loading && <p className="text-sm py-8 text-center" style={{ color: 'var(--text-muted)' }}>Cargando datos live...</p>}
       {!loading && (error || !data) && (
         <div className="rounded-xl p-8 text-center space-y-2" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-          <p className="text-sm font-medium" style={{ color: 'var(--text-secondary)', fontFamily: 'Lora, serif' }}>Sin datos disponibles</p>
+          <p className="text-sm font-medium" style={{ color: 'var(--text-secondary)', fontFamily: 'Rubik, sans-serif' }}>Sin datos disponibles</p>
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
             Esta empresa no tiene datos configurados todavía. Ve a <strong>Admin → Empresas</strong> para vincular su hoja de KPIs.
           </p>
@@ -541,7 +541,7 @@ export default function CompanyDetail() {
             <ArrowLeft size={14} />
             Volver
           </Link>
-          <h1 className="text-2xl" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{company.name}</h1>
+          <h1 className="text-2xl" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>{company.name}</h1>
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{company.lab}</span>
             <span style={{ color: 'var(--text-secondary)' }}>·</span>
@@ -553,11 +553,11 @@ export default function CompanyDetail() {
           <div className="flex gap-5 px-5 py-4">
             <div>
               <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>LEINNers</p>
-              <p className="text-2xl font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{computeActiveLanersCount(company)}</p>
+              <p className="text-2xl font-medium" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>{computeActiveLanersCount(company)}</p>
             </div>
             <div>
               <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>Bajas</p>
-              <p className="text-2xl font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>{bajasCount}</p>
+              <p className="text-2xl font-medium" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>{bajasCount}</p>
             </div>
           </div>
 
@@ -615,7 +615,7 @@ export default function CompanyDetail() {
 
       {activeTab === 'live' && (
         <div className="rounded-2xl p-6 space-y-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-          <h2 className="text-base font-medium" style={{ color: 'var(--text)', fontFamily: 'Lora, serif' }}>Auditorías</h2>
+          <h2 className="text-base font-medium" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>Auditorías</h2>
           <AuditSection company={company} />
         </div>
       )}
