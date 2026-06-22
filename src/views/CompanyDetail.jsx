@@ -4,10 +4,11 @@ import { ArrowLeft, RefreshCw, AlertTriangle, ChevronUp, ChevronDown, Camera, Lo
 import { useCompany } from '../hooks/useCompanies'
 import { useSnapshotSchedules } from '../hooks/useSnapshotSchedules'
 import { useLiveData, useSnapshot } from '../hooks/useLiveData'
-import { upsertSnapshot, setSnapshotLocked } from '../lib/db'
+import { upsertSnapshot, setSnapshotLocked, getDriveLinks } from '../lib/db'
 import { fetchCompanyLiveData } from '../lib/sheets'
 import { fetchAllLeinersWithBajas } from '../lib/airtable'
 import { fetchAuditSheetData, getCompanyAudits } from '../lib/auditSheet'
+import { findDriveLink } from '../lib/drive'
 import KpiCard from '../components/KpiCard'
 import { KPI_KEYS, KPI_LABELS, KPI_FORMAT, ACTIVE_COHORT_YEAR, pctColor, formatValue } from '../lib/constants'
 
@@ -364,8 +365,10 @@ function LiveView({ company, onData, bajasCount = 0 }) {
 
 function AuditHeaderPills({ company }) {
   const [sheetData, setSheetData] = useState(null)
+  const [driveLinks, setDriveLinks] = useState({})
   useEffect(() => {
     fetchAuditSheetData().then(setSheetData).catch(() => {})
+    getDriveLinks().then(setDriveLinks).catch(() => {})
   }, [company?.name])
 
   const companyAudits = getCompanyAudits(sheetData, company?.name)
@@ -395,12 +398,18 @@ function AuditHeaderPills({ company }) {
           <div className="flex gap-1.5">
             {Object.entries(pillLabels).map(([typeKey, label]) => {
               const result = companyAudits[typeKey]?.[period.key] || 'pendiente'
-              return (
-                <div key={typeKey} className="flex items-center justify-center rounded-lg font-medium text-xs px-2 py-1.5"
-                  style={styleMap[result]}>
+              const url = findDriveLink(driveLinks, company?.name || '', typeKey, period.key)
+              const pill = (
+                <div className="flex items-center justify-center rounded-lg font-medium text-xs px-2 py-1.5"
+                  style={{ ...styleMap[result], cursor: url ? 'pointer' : 'default' }}>
                   {label}
                 </div>
               )
+              return url ? (
+                <a key={typeKey} href={url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
+                  {pill}
+                </a>
+              ) : <span key={typeKey}>{pill}</span>
             })}
           </div>
         </div>
@@ -428,6 +437,7 @@ const RESULT_STYLE = {
 
 function AuditSection({ company }) {
   const [sheetData, setSheetData] = useState(null)
+  const [driveLinks, setDriveLinks] = useState({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -447,7 +457,10 @@ function AuditSection({ company }) {
     }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    load()
+    getDriveLinks().then(setDriveLinks).catch(() => {})
+  }, [])
 
   const companyAudits = getCompanyAudits(sheetData, company?.name)
 
@@ -488,12 +501,20 @@ function AuditSection({ company }) {
                 {AUDIT_SHEET_PERIODS.map(period => {
                   const result = companyAudits[type.key]?.[period.key] || 'pendiente'
                   const s = RESULT_STYLE[result] || RESULT_STYLE.pendiente
+                  const url = findDriveLink(driveLinks, company?.name || '', type.key, period.key)
+                  const badge = (
+                    <span className="inline-block text-xs px-2.5 py-1 rounded-full font-medium"
+                      style={{ background: s.bg, color: s.color, border: `1px solid ${s.border}`, cursor: url ? 'pointer' : 'default' }}>
+                      {s.label}
+                    </span>
+                  )
                   return (
                     <td key={period.key} className="px-3 py-3 text-center">
-                      <span className="inline-block text-xs px-2.5 py-1 rounded-full font-medium"
-                        style={{ background: s.bg, color: s.color, border: `1px solid ${s.border}` }}>
-                        {s.label}
-                      </span>
+                      {url ? (
+                        <a href={url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
+                          {badge}
+                        </a>
+                      ) : badge}
                     </td>
                   )
                 })}
