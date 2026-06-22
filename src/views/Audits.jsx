@@ -288,9 +288,7 @@ export default function Audits() {
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-center" style={{ color: 'var(--text-muted)' }}>
-        Datos sincronizados desde la hoja de seguimiento · Los cambios en la hoja se reflejan al actualizar
-      </p>
+
     </div>
   )
 }

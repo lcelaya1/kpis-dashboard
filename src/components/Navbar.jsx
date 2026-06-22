@@ -2,7 +2,8 @@ import { Link, useLocation } from 'react-router-dom'
 import { BarChart3, Building2, ClipboardCheck, Settings } from 'lucide-react'
 
 const NAV = [
-  { to: '/', icon: Building2, label: 'Resumen' },
+  { to: '/', icon: Building2, label: 'Companies' },
+  { to: '/individual', icon: BarChart3, label: 'Individual' },
   { to: '/audits', icon: ClipboardCheck, label: 'Auditorías' },
   { to: '/admin', icon: Settings, label: 'Admin' },
 ]
