@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
-import { AlertTriangle, ChevronDown } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
+import CustomSelect from '../components/CustomSelect'
 import { getSnapshot, upsertSnapshot } from '../lib/db'
 import { fetchAuditSheetData } from '../lib/auditSheet'
 import { useCompanies } from '../hooks/useCompanies'
@@ -85,33 +86,8 @@ export default function Overview() {
   return (
     <div className="max-w-6xl mx-auto px-6 py-8 space-y-8">
       <div className="flex gap-3 flex-wrap">
-        <label className="flex flex-col gap-1">
-          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Año</span>
-          <div className="relative">
-            <select value={year} onChange={e => setYear(e.target.value)}
-              className="appearance-none text-sm px-3 py-2 pr-10 rounded-lg min-w-36"
-              style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}>
-              {years.map((y) => <option key={y} value={y}>{y}</option>)}
-            </select>
-            <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 opacity-50">
-              <ChevronDown size={15} />
-            </div>
-          </div>
-        </label>
-
-        <label className="flex flex-col gap-1">
-          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Lab</span>
-          <div className="relative">
-            <select value={lab} onChange={e => setLab(e.target.value)}
-              className="appearance-none text-sm px-3 py-2 pr-10 rounded-lg min-w-40"
-              style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}>
-              {LABS.map((l) => <option key={l} value={l}>{l}</option>)}
-            </select>
-            <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 opacity-50">
-              <ChevronDown size={15} />
-            </div>
-          </div>
-        </label>
+        <CustomSelect label="Año" value={year} onChange={setYear} options={years} />
+        <CustomSelect label="Lab" value={lab} onChange={setLab} options={LABS} />
       </div>
 
       {/* Aggregate KPI strip */}
@@ -121,7 +97,7 @@ export default function Overview() {
             <p className="text-xs uppercase tracking-widest mb-2" style={{ color: 'var(--text-muted)', letterSpacing: '0.08em' }}>{KPI_LABELS[key]}</p>
             <p className="text-lg font-semibold leading-tight" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>{formatValue(value, KPI_FORMAT[key])}</p>
             <p className="text-xs mt-0.5 mb-2" style={{ color: 'var(--text-muted)' }}>de {formatValue(target, KPI_FORMAT[key])}</p>
-            <div className="rounded-full h-1" style={{ backgroundColor: 'var(--border)' }}>
+            <div className="rounded-full h-1" style={{ backgroundColor: 'rgb(226, 232, 240)' }}>
               <div className={`h-1 rounded-full ${pctBg(pct)}`} style={{ width: `${Math.min(pct, 100)}%` }} />
             </div>
             <p className={`text-xs font-semibold mt-1 tabular-nums ${pctColor(pct)}`}>{pct}%</p>

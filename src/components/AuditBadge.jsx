@@ -1,7 +1,7 @@
 const RESULT_STYLES = {
-  apto: { background: '#DCFCE7', color: '#166534', border: '1px solid #BBF7D0' },
-  no_apto: { background: '#FEE2E2', color: '#991B1B', border: '1px solid #FECACA' },
-  pendiente: { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)' },
+  apto:      { background: '#ECFDF5', color: '#059669', border: '1px solid #A7F3D0', borderRadius: '8px' },
+  no_apto:   { background: '#FEF2F2', color: '#DC2626', border: '1px solid #FECACA', borderRadius: '8px' },
+  pendiente: { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)', borderRadius: '8px' },
 }
 
 const SHORT_AUDIT_LABELS = {

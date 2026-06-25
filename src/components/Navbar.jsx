@@ -14,7 +14,7 @@ export default function Navbar() {
     <nav style={{ backgroundColor: 'var(--surface)', borderBottom: '1px solid var(--border)' }} className="sticky top-0 z-50">
       <div className="max-w-6xl mx-auto px-6 flex items-center gap-1 h-13">
         <Link to="/" className="flex items-center gap-2 mr-8">
-          <BarChart3 size={17} style={{ color: 'var(--accent)' }} />
+          <BarChart3 size={17} style={{ color: 'var(--accent)' }} strokeWidth={2.5} />
           <span className="font-semibold text-sm" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>LEINN KPIs</span>
         </Link>
         {NAV.map(({ to, icon: Icon, label }) => {
@@ -25,8 +25,8 @@ export default function Navbar() {
               to={to}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm transition-colors"
               style={{
-                color: active ? 'var(--text)' : 'var(--text-secondary)',
-                backgroundColor: active ? 'var(--surface-raised)' : 'transparent',
+                color: active ? '#FFFFFF' : 'var(--text-secondary)',
+                backgroundColor: active ? 'var(--accent)' : 'transparent',
                 fontWeight: active ? 500 : 400,
               }}
             >

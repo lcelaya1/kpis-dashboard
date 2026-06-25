@@ -1,11 +1,22 @@
 import { useState, useEffect } from 'react'
-import { ChevronUp, ChevronDown } from 'lucide-react'
+import { ChevronDown, ChevronUp, LayoutList, Table2 } from 'lucide-react'
+import CustomSelect from '../components/CustomSelect'
 import { getSnapshot, upsertSnapshot } from '../lib/db'
 import { useCompanies } from '../hooks/useCompanies'
 import { fetchCompanyLiveData } from '../lib/sheets'
 import { KPI_KEYS, KPI_LABELS, KPI_FORMAT, formatValue, pctColor, ACTIVE_COHORT_YEAR } from '../lib/constants'
 
 const LABS = ['Todas', 'Barcelona', 'Madrid', 'Málaga']
+const LAB_SHORT = { Barcelona: 'BCN', Madrid: 'MAD', Málaga: 'MLG' }
+
+const GENERATION_TABS = [
+  { key: 'Todos', label: 'Todos' },
+  { key: '1º', label: '1º' },
+  { key: '2º', label: '2º' },
+  { key: '3º', label: '3º' },
+  { key: '4º', label: '4º' },
+  { key: 'Graduados', label: 'Graduados' },
+]
 
 async function loadAllData(companies) {
   const results = {}
@@ -31,22 +42,161 @@ async function loadAllData(companies) {
   return results
 }
 
+function LabAccordion({ labName, labCompanies, getLaners, status }) {
+  const [open, setOpen] = useState(true)
+  const shortName = LAB_SHORT[labName] || labName
+  return (
+    <div className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)' }}>
+      <button
+        className="w-full flex items-center justify-between px-5 py-3 text-left transition-opacity hover:opacity-70"
+        style={{ background: 'var(--surface-raised)' }}
+        onClick={() => setOpen(o => !o)}
+      >
+        <span className="text-xs font-semibold uppercase tracking-widest" style={{ color: 'var(--text-muted)', letterSpacing: '0.1em' }}>
+          {shortName}
+        </span>
+        {open ? <ChevronUp size={14} style={{ color: 'var(--text-muted)' }} /> : <ChevronDown size={14} style={{ color: 'var(--text-muted)' }} />}
+      </button>
+      {open && (
+        <div className="p-3 space-y-3" style={{ background: 'var(--surface)' }}>
+          {labCompanies.map(c => (
+            <CompanyAccordion key={c.id} company={c} laners={getLaners(c)} status={status} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function LanerSubGroup({ label, laners, total }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div>
+      <button
+        className="w-full flex items-center justify-between px-5 py-2.5 text-left hover:opacity-70 transition-opacity"
+        style={{ background: 'var(--surface)' }}
+        onClick={() => setOpen(o => !o)}
+      >
+        <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-muted)', letterSpacing: '0.06em' }}>{label}</span>
+        <div className="flex items-center gap-2">
+          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{laners.length}/{total}</span>
+          {open ? <ChevronUp size={13} style={{ color: 'var(--text-muted)' }} /> : <ChevronDown size={13} style={{ color: 'var(--text-muted)' }} />}
+        </div>
+      </button>
+      {open && (
+        <div className="overflow-x-auto" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+          <table className="w-full text-sm" style={{ tableLayout: 'auto' }}>
+            <thead style={{ background: 'var(--surface-raised)', borderBottom: '1px solid var(--border)' }}>
+              <tr>
+                <th className="text-left px-5 py-2 font-medium text-xs" style={{ color: 'var(--text-muted)', width: '20%' }}>LEINNer</th>
+                {KPI_KEYS.map(k => (
+                  <th key={k} colSpan={2} className="text-left px-4 py-2 font-medium text-xs whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{KPI_LABELS[k]}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody style={{ background: 'var(--surface)' }}>
+              {laners.map((laner, i) => (
+                <tr key={i} style={{ borderBottom: i < laners.length - 1 ? '1px solid var(--border-subtle)' : 'none' }}>
+                  <td className="px-5 py-2.5 font-medium whitespace-nowrap" style={{ color: 'var(--text)' }}>{laner.name}</td>
+                  {KPI_KEYS.map(k => {
+                    const kpi = laner[k]
+                    if (!kpi) return (
+                      <>
+                        <td key={k+'v'} className="px-4 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>—</td>
+                        <td key={k+'p'} className="pr-4 py-2.5" />
+                      </>
+                    )
+                    return (
+                      <>
+                        <td key={k+'v'} className="pl-4 py-2.5 whitespace-nowrap" style={{ color: 'var(--text)' }}>{formatValue(kpi.value, KPI_FORMAT[k])}</td>
+                        <td key={k+'p'} className="pl-1 pr-6 py-2.5 whitespace-nowrap">
+                          <span className={`text-xs font-semibold tabular-nums ${pctColor(kpi.pct)}`}>{kpi.pct}%</span>
+                        </td>
+                      </>
+                    )
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function CompanyAccordion({ company, laners, status }) {
+  const [open, setOpen] = useState(false)
+
+  const statusFiltered = laners.filter(l => {
+    if (status === 'Todos') return true
+    const allDone = KPI_KEYS.every(k => (l[k]?.pct ?? 0) >= 100)
+    return status === 'Completados' ? allDone : !allDone
+  })
+
+  const completedCount = laners.filter(l => KPI_KEYS.every(k => (l[k]?.pct ?? 0) >= 100)).length
+
+  return (
+    <div className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)' }}>
+      {/* Company header */}
+      <button
+        className="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:opacity-80"
+        style={{ background: 'var(--surface)' }}
+        onClick={() => setOpen(o => !o)}
+      >
+        <div className="flex items-center gap-2.5">
+          <span className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{company.name}</span>
+          {completedCount === laners.length && laners.length > 0 && (
+            <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ background: '#ECFDF5', color: '#059669' }}>
+              Completado
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            {completedCount}/{laners.length} completados
+          </span>
+          {open ? <ChevronUp size={14} style={{ color: 'var(--text-muted)' }} /> : <ChevronDown size={14} style={{ color: 'var(--text-muted)' }} />}
+        </div>
+      </button>
+
+      {/* LEINNer rows */}
+      {open && (
+        <div className="px-4 pt-1.5 pb-3 space-y-2" style={{ background: 'var(--surface)' }}>
+          {statusFiltered.length === 0 ? (
+            <p className="px-2 py-2 text-sm" style={{ color: 'var(--text-muted)' }}>No hay LEINNers</p>
+          ) : (
+            <>
+              {[
+                { label: 'KPIs pendientes', group: statusFiltered.filter(l => !KPI_KEYS.every(k => (l[k]?.pct ?? 0) >= 100)), defaultOpen: true },
+                { label: 'KPIs completados', group: statusFiltered.filter(l => KPI_KEYS.every(k => (l[k]?.pct ?? 0) >= 100)), defaultOpen: false },
+              ].filter(s => s.group.length > 0).map(({ label, group, defaultOpen }) => (
+                <div key={label} className="rounded-lg overflow-hidden" style={{ border: '1px solid var(--border)' }}>
+                  <LanerSubGroup label={label} laners={group} defaultOpen={defaultOpen} total={statusFiltered.length} />
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function Individual() {
   const { companies, loading: companiesLoading } = useCompanies()
   const [lab, setLab] = useState('Todas')
-  const [year, setYear] = useState('Todos')
   const [status, setStatus] = useState('Todos')
+  const [generation, setGeneration] = useState('Todos')
   const [kpiMap, setKpiMap] = useState({})
   const [dataLoading, setDataLoading] = useState(false)
-  const [sortKey, setSortKey] = useState('name')
-  const [sortDir, setSortDir] = useState('asc')
-
-  const years = ['Todos', ...new Set(companies.map(c => c.cohort_year || ACTIVE_COHORT_YEAR))]
+  const [viewMode, setViewMode] = useState('group')
 
   const filtered = companies.filter((c) => {
     const matchesLab = lab === 'Todas' || c.lab === lab
-    const matchesYear = year === 'Todos' || (c.cohort_year || ACTIVE_COHORT_YEAR) === year
-    return matchesLab && matchesYear
+    const cohortYear = c.cohort_year || ACTIVE_COHORT_YEAR
+    const matchesGen = generation === 'Todos' || cohortYear === generation || (generation === 'Graduados' && c.graduado)
+    return matchesLab && matchesGen
   })
 
   useEffect(() => {
@@ -55,179 +205,130 @@ export default function Individual() {
     loadAllData(companies).then(setKpiMap).finally(() => setDataLoading(false))
   }, [companies])
 
-  // Flatten all laners from filtered companies, keeping cohort year
-  const allLaners = filtered.flatMap((c) => {
-    const data = kpiMap[c.id]
+  // Group companies by lab
+  const labGroups = []
+  const labSeen = {}
+  for (const c of filtered) {
+    const labKey = c.lab || 'Sin lab'
+    if (!labSeen[labKey]) { labSeen[labKey] = []; labGroups.push({ lab: labKey, companies: labSeen[labKey] }) }
+    labSeen[labKey].push(c)
+  }
+
+  function getLaners(company) {
+    const data = kpiMap[company.id]
     if (!data?.laners) return []
-    const excluded = new Set((c.excluded_laners || []).map(n => n.toLowerCase()))
+    const excluded = new Set((company.excluded_laners || []).map(n => n.toLowerCase()))
     return data.laners
       .filter(l => !excluded.has(l.name?.toLowerCase()) && !l.isBaja)
-      .map(l => ({ ...l, companyName: c.name, lab: c.lab, cohortYear: c.cohort_year || ACTIVE_COHORT_YEAR }))
-  })
-
-  function toggleSort(k) {
-    if (sortKey === k) setSortDir(d => d === 'asc' ? 'desc' : 'asc')
-    else { setSortKey(k); setSortDir('desc') }
-  }
-
-  const statusFiltered = allLaners.filter(l => {
-    if (status === 'Todos') return true
-    const allDone = KPI_KEYS.every(k => (l[k]?.pct ?? 0) >= 100)
-    return status === 'Completados' ? allDone : !allDone
-  })
-
-  const sorted = [...statusFiltered].sort((a, b) => {
-    const isStr = sortKey === 'name' || sortKey === 'company'
-    const av = sortKey === 'name' ? a.name : sortKey === 'company' ? a.companyName : (a[sortKey]?.pct ?? -1)
-    const bv = sortKey === 'name' ? b.name : sortKey === 'company' ? b.companyName : (b[sortKey]?.pct ?? -1)
-    if (isStr) {
-      const cmp = av.localeCompare(bv, 'es', { sensitivity: 'base' })
-      return sortDir === 'asc' ? cmp : -cmp
-    }
-    if (av < bv) return sortDir === 'asc' ? -1 : 1
-    if (av > bv) return sortDir === 'asc' ? 1 : -1
-    return 0
-  })
-
-  const SortIcon = ({ k }) => {
-    if (sortKey !== k) return null
-    return sortDir === 'asc' ? <ChevronUp size={11} /> : <ChevronDown size={11} />
-  }
-
-  const selectStyle = {
-    background: 'var(--surface)',
-    border: '1px solid var(--border)',
-    borderRadius: '0.5rem',
-    color: 'var(--text)',
-    padding: '0.375rem 2rem 0.375rem 0.75rem',
-    fontSize: '0.875rem',
-    appearance: 'none',
-    backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235C5C54' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E")`,
-    backgroundRepeat: 'no-repeat',
-    backgroundPosition: 'right 0.6rem center',
-    cursor: 'pointer',
+      .map(l => ({ ...l, companyName: company.name, lab: company.lab }))
   }
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-8">
-      {/* Filters */}
-      <div className="flex items-center gap-3 mb-6">
-        <div className="relative">
-          <label className="block text-xs mb-1" style={{ color: 'var(--text-muted)' }}>Año</label>
-          <select value={year} onChange={e => setYear(e.target.value)} style={selectStyle}>
-            {years.map(y => <option key={y}>{y}</option>)}
-          </select>
+      {/* Generation tabs */}
+      <div className="inline-flex rounded-xl p-1 mb-6" style={{ background: 'var(--surface-raised)' }}>
+        {GENERATION_TABS.map(({ key, label }) => {
+          const active = generation === key
+          return (
+            <button key={key} onClick={() => setGeneration(key)}
+              className="px-5 py-2 rounded-lg text-sm transition-all"
+              style={{
+                background: active ? 'var(--accent)' : 'transparent',
+                color: active ? '#132741' : 'var(--text-secondary)',
+                fontWeight: active ? 700 : 500,
+              }}>
+              {label}
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Filters + view toggle */}
+      <div className="flex items-end justify-between gap-3 mb-8">
+        <div className="flex items-center gap-3">
+          <CustomSelect label="Lab" value={lab} onChange={setLab} options={LABS} />
+          <CustomSelect label="Estado" value={status} onChange={setStatus} options={['Todos', 'Completados', 'Pendientes']} />
         </div>
-        <div className="relative">
-          <label className="block text-xs mb-1" style={{ color: 'var(--text-muted)' }}>Lab</label>
-          <select value={lab} onChange={e => setLab(e.target.value)} style={selectStyle}>
-            {LABS.map(l => <option key={l}>{l}</option>)}
-          </select>
-        </div>
-        <div className="relative">
-          <label className="block text-xs mb-1" style={{ color: 'var(--text-muted)' }}>Estado</label>
-          <select value={status} onChange={e => setStatus(e.target.value)} style={selectStyle}>
-            <option>Todos</option>
-            <option>Completados</option>
-            <option>Pendientes</option>
-          </select>
+        <div className="flex rounded-lg overflow-hidden" style={{ border: '1px solid var(--border)' }}>
+          {[{ mode: 'group', Icon: LayoutList, title: 'Grupos' }, { mode: 'table', Icon: Table2, title: 'Tabla' }].map(({ mode, Icon, title }) => (
+            <button key={mode} title={title} onClick={() => setViewMode(mode)}
+              className="px-3 py-2 transition-colors"
+              style={{
+                background: viewMode === mode ? 'var(--surface-raised)' : 'var(--surface)',
+                color: viewMode === mode ? 'var(--text)' : 'var(--text-muted)',
+                borderRight: mode === 'group' ? '1px solid var(--border)' : 'none',
+              }}>
+              <Icon size={15} />
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Table */}
       {companiesLoading || dataLoading ? (
-        <p style={{ color: 'var(--text-muted)' }} className="text-sm">Cargando...</p>
+        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Cargando...</p>
+      ) : viewMode === 'group' ? (
+        <div className="space-y-4">
+          {labGroups.map(({ lab: labName, companies: labCompanies }) => (
+            <LabAccordion key={labName} labName={labName} labCompanies={labCompanies} getLaners={getLaners} status={status} />
+          ))}
+          {labGroups.length === 0 && (
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>No hay empresas para este filtro.</p>
+          )}
+        </div>
       ) : (() => {
-        // Group sorted laners by cohort year
-        const groups = []
-        const seen = {}
-        for (const laner of sorted) {
-          const yr = laner.cohortYear
-          if (!seen[yr]) { seen[yr] = []; groups.push({ year: yr, laners: seen[yr] }) }
-          seen[yr].push(laner)
-        }
-
-        const thead = (
-          <thead style={{ background: 'var(--surface-raised)', borderBottom: '1px solid var(--border)' }}>
-            <tr>
-              <th className="text-left px-5 py-3 font-medium cursor-pointer" style={{ color: 'var(--text-secondary)' }}
-                onClick={() => toggleSort('name')}>
-                <span className="flex items-center gap-1">LEINNer <SortIcon k="name" /></span>
-              </th>
-              <th className="text-left px-4 py-3 font-medium cursor-pointer" style={{ color: 'var(--text-secondary)' }}
-                onClick={() => toggleSort('company')}>
-                <span className="flex items-center gap-1">Empresa <SortIcon k="company" /></span>
-              </th>
-              {KPI_KEYS.map((k) => (
-                <th key={k} colSpan={2} className="text-left px-4 py-3 font-medium cursor-pointer" style={{ color: 'var(--text-secondary)' }}
-                  onClick={() => toggleSort(k)}>
-                  <span className="flex items-center gap-1">{KPI_LABELS[k]} <SortIcon k={k} /></span>
-                </th>
-              ))}
-            </tr>
-          </thead>
-        )
-
-        if (sorted.length === 0) return (
+        const allLaners = filtered.flatMap(c => getLaners(c)).filter(l => {
+          if (status === 'Todos') return true
+          const allDone = KPI_KEYS.every(k => (l[k]?.pct ?? 0) >= 100)
+          return status === 'Completados' ? allDone : !allDone
+        })
+        return (
           <div className="overflow-x-auto rounded-xl" style={{ border: '1px solid var(--border)' }}>
             <table className="w-full text-sm table-auto">
-              {thead}
+              <thead style={{ background: 'var(--surface-raised)', borderBottom: '1px solid var(--border)' }}>
+                <tr>
+                  <th className="text-left px-5 py-3 font-medium" style={{ color: 'var(--text-secondary)' }}>LEINNer</th>
+                  <th className="text-left px-4 py-3 font-medium" style={{ color: 'var(--text-secondary)' }}>Empresa</th>
+                  {KPI_KEYS.map(k => (
+                    <th key={k} colSpan={2} className="text-left px-4 py-3 font-medium" style={{ color: 'var(--text-secondary)' }}>{KPI_LABELS[k]}</th>
+                  ))}
+                </tr>
+              </thead>
               <tbody style={{ background: 'var(--surface)' }}>
-                <tr><td colSpan={2 + KPI_KEYS.length * 2} className="px-5 py-8 text-center" style={{ color: 'var(--text-muted)' }}>No hay datos disponibles</td></tr>
-              </tbody>
-            </table>
-          </div>
-        )
-
-        return (
-          <div className="space-y-6">
-            {groups.map(({ year: yr, laners: groupLaners }) => (
-              <div key={yr}>
-                <p className="text-sm font-medium mb-3" style={{ color: 'var(--text-secondary)' }}>
-                  {yr} <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>({groupLaners.length}{status !== 'Todos' ? ` de ${allLaners.filter(l => l.cohortYear === yr).length}` : ''})</span>
-                </p>
-                <div className="overflow-x-auto rounded-xl" style={{ border: '1px solid var(--border)' }}>
-                  <table className="w-full text-sm table-auto">
-                    {thead}
-                    <tbody style={{ background: 'var(--surface)' }}>
-                      {groupLaners.map((laner, i) => {
-                        const allDone = KPI_KEYS.every(k => (laner[k]?.pct ?? 0) >= 100)
+                {allLaners.length === 0 ? (
+                  <tr><td colSpan={2 + KPI_KEYS.length * 2} className="px-5 py-8 text-center" style={{ color: 'var(--text-muted)' }}>No hay datos</td></tr>
+                ) : allLaners.map((laner, i) => {
+                  const allDone = KPI_KEYS.every(k => (laner[k]?.pct ?? 0) >= 100)
+                  return (
+                    <tr key={i} style={{ borderBottom: i < allLaners.length - 1 ? '1px solid var(--border-subtle)' : 'none' }}>
+                      <td className="px-5 py-2.5 font-medium" style={{ color: 'var(--text)', minWidth: 200 }}>
+                        <div className="flex items-center gap-2 truncate" title={laner.name}>
+                          {allDone && <span style={{ color: '#059669' }}>✓</span>}
+                          {laner.name}
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5" style={{ color: 'var(--text-secondary)' }}>{laner.companyName}</td>
+                      {KPI_KEYS.map(k => {
+                        const kpi = laner[k]
+                        if (!kpi) return (
+                          <>
+                            <td key={k+'v'} className="px-4 py-2.5 w-px" style={{ color: 'var(--text-muted)' }}>—</td>
+                            <td key={k+'p'} className="pl-1 pr-5 py-2.5" style={{ color: 'var(--text-muted)' }}>—</td>
+                          </>
+                        )
                         return (
-                          <tr key={i} style={{ borderBottom: '1px solid var(--border-subtle)', background: allDone ? '#F0FDF4' : 'var(--surface)' }}>
-                            <td className="px-5 py-3 font-medium" style={{ color: 'var(--text)', width: 230, minWidth: 230, maxWidth: 230 }}>
-                              <div className="truncate" title={laner.name}>
-                                {allDone && <span style={{ color: '#16a34a', marginRight: 6 }}>✓</span>}
-                                {laner.name}
-                              </div>
+                          <>
+                            <td key={k+'v'} className="px-4 py-2.5 w-px whitespace-nowrap" style={{ color: 'var(--text)' }}>{formatValue(kpi.value, KPI_FORMAT[k])}</td>
+                            <td key={k+'p'} className="pl-1 pr-5 py-2.5 whitespace-nowrap">
+                              <span className={`text-xs font-medium tabular-nums ${pctColor(kpi.pct)}`}>{kpi.pct}%</span>
                             </td>
-                            <td className="px-4 py-3" style={{ color: 'var(--text-secondary)' }}>{laner.companyName}</td>
-                            {KPI_KEYS.map((k) => {
-                              const kpi = laner[k]
-                              if (!kpi) return (
-                                <>
-                                  <td key={k + 'v'} className="px-3 py-3 w-px" style={{ color: 'var(--text-muted)' }}>—</td>
-                                  <td key={k + 'p'} className="pl-2 pr-6 py-3" style={{ color: 'var(--text-muted)' }}>—</td>
-                                </>
-                              )
-                              return (
-                                <>
-                                  <td key={k + 'v'} className="px-3 py-3 w-px text-left whitespace-nowrap" style={{ color: 'var(--text)' }}>
-                                    {formatValue(kpi.value, KPI_FORMAT[k])}
-                                  </td>
-                                  <td key={k + 'p'} className="pl-2 pr-6 py-3 text-left whitespace-nowrap">
-                                    <span className={`text-xs font-medium tabular-nums ${pctColor(kpi.pct)}`}>{kpi.pct}%</span>
-                                  </td>
-                                </>
-                              )
-                            })}
-                          </tr>
+                          </>
                         )
                       })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ))}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
         )
       })()}

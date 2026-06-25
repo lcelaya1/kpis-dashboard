@@ -83,49 +83,49 @@ export const SNAPSHOT_LABELS = [
 export function pctPalette(pct) {
   if (pct >= 100) {
     return {
-      text: 'text-emerald-700',
-      bg: 'bg-emerald-600',
-      bgLight: 'bg-emerald-100',
-      hex: '#15803d',
+      text: 'text-[#5C7A11]',
+      bg: 'bg-[#5C7A11]',
+      bgLight: 'bg-[#E6F89E]',
+      hex: '#5C7A11',
     }
   }
   if (pct >= 90) {
     return {
-      text: 'text-green-600',
-      bg: 'bg-green-500',
-      bgLight: 'bg-green-100',
-      hex: '#16a34a',
+      text: 'text-[#7AA10F]',
+      bg: 'bg-[#7AA10F]',
+      bgLight: 'bg-[#E6F89E]',
+      hex: '#7AA10F',
     }
   }
-  if (pct >= 75) {
+  if (pct >= 80) {
     return {
-      text: 'text-amber-600',
-      bg: 'bg-amber-500',
-      bgLight: 'bg-amber-100',
-      hex: '#d97706',
+      text: 'text-[#9DC919]',
+      bg: 'bg-[#9DC919]',
+      bgLight: 'bg-[#E6F89E]',
+      hex: '#9DC919',
     }
   }
   if (pct >= 60) {
     return {
-      text: 'text-yellow-500',
-      bg: 'bg-yellow-400',
-      bgLight: 'bg-yellow-100',
-      hex: '#eab308',
+      text: 'text-[#FFA487]',
+      bg: 'bg-[#FFA487]',
+      bgLight: 'bg-[#FFE8E0]',
+      hex: '#FFA487',
     }
   }
   if (pct >= 50) {
     return {
-      text: 'text-orange-600',
-      bg: 'bg-orange-500',
-      bgLight: 'bg-orange-100',
-      hex: '#ea580c',
+      text: 'text-[#F56A3E]',
+      bg: 'bg-[#F56A3E]',
+      bgLight: 'bg-[#FFE8E0]',
+      hex: '#F56A3E',
     }
   }
   return {
-    text: 'text-red-600',
-    bg: 'bg-red-500',
-    bgLight: 'bg-red-100',
-    hex: '#dc2626',
+    text: 'text-[#BE3F17]',
+    bg: 'bg-[#BE3F17]',
+    bgLight: 'bg-[#FFE8E0]',
+    hex: '#BE3F17',
   }
 }
 

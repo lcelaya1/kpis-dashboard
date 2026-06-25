@@ -18,16 +18,17 @@
 
 :root {
   --font-sans: 'Rubik', system-ui, -apple-system, sans-serif;
-  --bg: #F7F7F2;
+  --bg: #FFFFFF;
   --surface: #FFFFFF;
-  --surface-raised: #F2F2ED;
-  --border: #E4E4DC;
-  --border-subtle: #EEEEEA;
-  --text: #1A1A17;
-  --text-secondary: #5C5C54;
-  --text-muted: #9C9C92;
-  --accent: #4A5A28;
-  --accent-hover: #3A4820;
+  --surface-raised: #E8FAFB;
+  --border: #B8EDF0;
+  --border-subtle: #D8F5F7;
+  --text: #132741;
+  --text-secondary: #132741;
+  --text-muted: rgba(19, 39, 65, 0.7);
+  --accent: #6AFAFF;
+  --accent-hover: #45E8EE;
+  --accent-text: #FFFFFF;
 }
 
 body {
@@ -44,6 +45,7 @@ body {
 
 * {
   box-sizing: border-box;
+  font-family: 'Rubik', system-ui, -apple-system, sans-serif;
 }
 
 h1, h2, h3 {
