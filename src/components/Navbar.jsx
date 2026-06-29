@@ -6,8 +6,10 @@ const NAV = [
   { to: '/', icon: Building2, label: 'Companies' },
   { to: '/individual', icon: BarChart3, label: 'Individual' },
   { to: '/audits', icon: ClipboardCheck, label: 'Auditorías' },
-  { to: '/admin', icon: Settings, label: 'Admin' },
+  { to: '/admin', icon: Settings, label: 'Admin', adminOnly: true },
 ]
+
+const ADMIN_EMAILS = ['operaciones@teamlabs.es', 'laura.celaya@teamlabs.es']
 
 export default function Navbar() {
   const { pathname } = useLocation()
@@ -19,7 +21,7 @@ export default function Navbar() {
           <span className="font-bold text-xl" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>LEINN KPIs</span>
         </Link>
         <div className="inline-flex rounded-xl p-1">
-          {NAV.map(({ to, icon: Icon, label }) => {
+          {NAV.filter(({ adminOnly }) => !adminOnly || ADMIN_EMAILS.includes(user?.email)).map(({ to, icon: Icon, label }) => {
             const active = to === '/' ? pathname === '/' : pathname.startsWith(to)
             return (
               <Link
