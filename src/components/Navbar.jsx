@@ -37,16 +37,25 @@ export default function Navbar() {
             )
           })}
         </div>
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto relative group">
           {user?.photoURL && (
-            <img src={user.photoURL} alt="" className="w-7 h-7 rounded-full" />
+            <img src={user.photoURL} alt="" className="w-8 h-8 rounded-full cursor-pointer" />
           )}
-          <button onClick={logout} title="Cerrar sesión"
-            className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs transition-opacity hover:opacity-70"
-            style={{ color: 'var(--text-muted)' }}>
-            <LogOut size={14} />
-            Salir
-          </button>
+          <div className="absolute right-0 top-full mt-2 hidden group-hover:block z-50">
+            <div className="rounded-xl py-1 min-w-36"
+              style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
+              <div className="px-3 py-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                <p className="text-xs font-medium truncate" style={{ color: 'var(--text)' }}>{user?.displayName}</p>
+                <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>{user?.email}</p>
+              </div>
+              <button onClick={logout}
+                className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:opacity-70 transition-opacity"
+                style={{ color: 'var(--text)' }}>
+                <LogOut size={14} />
+                Cerrar sesión
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </nav>
