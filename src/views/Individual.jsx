@@ -6,7 +6,7 @@ import { useCompanies } from '../hooks/useCompanies'
 import { fetchCompanyLiveData } from '../lib/sheets'
 import { KPI_KEYS, KPI_LABELS, KPI_FORMAT, formatValue, pctColor, ACTIVE_COHORT_YEAR } from '../lib/constants'
 
-const LABS = ['Todas', 'Barcelona', 'Madrid', 'Málaga']
+const LABS = ['Todos los labs', 'Barcelona', 'Madrid', 'Málaga']
 const LAB_SHORT = { Barcelona: 'BCN', Madrid: 'MAD', Málaga: 'MLG' }
 
 const GENERATION_TABS = [
@@ -129,9 +129,9 @@ function CompanyAccordion({ company, laners, status }) {
   const [open, setOpen] = useState(false)
 
   const statusFiltered = laners.filter(l => {
-    if (status === 'Todos') return true
+    if (status === 'Todos los KPIs') return true
     const allDone = KPI_KEYS.every(k => (l[k]?.pct ?? 0) >= 100)
-    return status === 'Completados' ? allDone : !allDone
+    return status === 'KPIs Completados' ? allDone : !allDone
   })
 
   const completedCount = laners.filter(l => KPI_KEYS.every(k => (l[k]?.pct ?? 0) >= 100)).length
@@ -185,15 +185,15 @@ function CompanyAccordion({ company, laners, status }) {
 
 export default function Individual() {
   const { companies, loading: companiesLoading } = useCompanies()
-  const [lab, setLab] = useState('Todas')
-  const [status, setStatus] = useState('Todos')
+  const [lab, setLab] = useState('Todos los labs')
+  const [status, setStatus] = useState('Todos los KPIs')
   const [generation, setGeneration] = useState('Todos')
   const [kpiMap, setKpiMap] = useState({})
   const [dataLoading, setDataLoading] = useState(false)
   const [viewMode, setViewMode] = useState('group')
 
   const filtered = companies.filter((c) => {
-    const matchesLab = lab === 'Todas' || c.lab === lab
+    const matchesLab = lab === 'Todos los labs' || c.lab === lab
     const cohortYear = c.cohort_year || ACTIVE_COHORT_YEAR
     const matchesGen = generation === 'Todos' || cohortYear === generation || (generation === 'Graduados' && c.graduado)
     return matchesLab && matchesGen
@@ -225,42 +225,44 @@ export default function Individual() {
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-8">
-      {/* Generation tabs */}
-      <div className="inline-flex rounded-xl p-1 mb-6" style={{ background: 'var(--surface-raised)' }}>
-        {GENERATION_TABS.map(({ key, label }) => {
-          const active = generation === key
-          return (
-            <button key={key} onClick={() => setGeneration(key)}
-              className="px-5 py-2 rounded-lg text-sm transition-all"
-              style={{
-                background: active ? 'var(--accent)' : 'transparent',
-                color: active ? '#132741' : 'var(--text-secondary)',
-                fontWeight: active ? 700 : 500,
-              }}>
-              {label}
-            </button>
-          )
-        })}
-      </div>
-
-      {/* Filters + view toggle */}
-      <div className="flex items-end justify-between gap-3 mb-8">
-        <div className="flex items-center gap-3">
-          <CustomSelect label="Lab" value={lab} onChange={setLab} options={LABS} />
-          <CustomSelect label="Estado" value={status} onChange={setStatus} options={['Todos', 'Completados', 'Pendientes']} />
+      {/* Generation tabs + filters + view toggle */}
+      <div className="flex items-center justify-between gap-3 mb-8">
+        <div className="inline-flex rounded-xl p-1" style={{ background: 'var(--surface-raised)' }}>
+          {GENERATION_TABS.map(({ key, label }) => {
+            const active = generation === key
+            return (
+              <button key={key} onClick={() => { setGeneration(key); setLab('Todos los labs'); setStatus('Todos los KPIs') }}
+                className="px-5 py-2 rounded-lg text-sm transition-all"
+                style={{
+                  background: active ? 'var(--accent)' : 'transparent',
+                  color: active ? '#132741' : 'var(--text-secondary)',
+                  fontWeight: active ? 700 : 500,
+                }}>
+                {label}
+              </button>
+            )
+          })}
         </div>
-        <div className="flex rounded-lg overflow-hidden" style={{ border: '1px solid var(--border)' }}>
-          {[{ mode: 'group', Icon: LayoutList, title: 'Grupos' }, { mode: 'table', Icon: Table2, title: 'Tabla' }].map(({ mode, Icon, title }) => (
-            <button key={mode} title={title} onClick={() => setViewMode(mode)}
-              className="px-3 py-2 transition-colors"
-              style={{
-                background: viewMode === mode ? 'var(--surface-raised)' : 'var(--surface)',
-                color: viewMode === mode ? 'var(--text)' : 'var(--text-muted)',
-                borderRight: mode === 'group' ? '1px solid var(--border)' : 'none',
-              }}>
-              <Icon size={15} />
-            </button>
-          ))}
+        <div className="flex items-stretch gap-2">
+          {viewMode === 'table' && (
+            <>
+              <CustomSelect value={status} onChange={setStatus} options={['Todos los KPIs', 'KPIs Completados', 'KPIs Pendientes']} width="170px" />
+              <CustomSelect value={lab} onChange={setLab} options={LABS} width="150px" />
+            </>
+          )}
+          <div className="flex rounded-lg overflow-hidden" style={{ border: '1px solid var(--border)', height: '36px' }}>
+            {[{ mode: 'group', Icon: LayoutList, title: 'Grupos' }, { mode: 'table', Icon: Table2, title: 'Tabla' }].map(({ mode, Icon, title }) => (
+              <button key={mode} title={title} onClick={() => { setViewMode(mode); setLab('Todos los labs'); setStatus('Todos los KPIs') }}
+                className="px-3 flex items-center transition-colors"
+                style={{
+                  background: viewMode === mode ? 'var(--surface-raised)' : 'var(--surface)',
+                  color: viewMode === mode ? 'var(--text)' : 'var(--text-muted)',
+                  borderRight: mode === 'group' ? '1px solid var(--border)' : 'none',
+                }}>
+                <Icon size={15} />
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -277,10 +279,10 @@ export default function Individual() {
         </div>
       ) : (() => {
         const allLaners = filtered.flatMap(c => getLaners(c)).filter(l => {
-          if (status === 'Todos') return true
+          if (status === 'Todos los KPIs') return true
           const allDone = KPI_KEYS.every(k => (l[k]?.pct ?? 0) >= 100)
-          return status === 'Completados' ? allDone : !allDone
-        })
+          return status === 'KPIs Completados' ? allDone : !allDone
+        }).sort((a, b) => a.name.localeCompare(b.name, 'es'))
         return (
           <div className="overflow-x-auto rounded-xl" style={{ border: '1px solid var(--border)' }}>
             <table className="w-full text-sm table-auto">
@@ -295,7 +297,11 @@ export default function Individual() {
               </thead>
               <tbody style={{ background: 'var(--surface)' }}>
                 {allLaners.length === 0 ? (
-                  <tr><td colSpan={2 + KPI_KEYS.length * 2} className="px-5 py-8 text-center" style={{ color: 'var(--text-muted)' }}>No hay datos</td></tr>
+                  <tr><td colSpan={2 + KPI_KEYS.length * 2} className="px-5 py-8 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+                    {filtered.length === 0
+                      ? 'No hay empresas que correspondan a estos filtros.'
+                      : 'No hay LEINNers con datos para los filtros seleccionados.'}
+                  </td></tr>
                 ) : allLaners.map((laner, i) => {
                   const allDone = KPI_KEYS.every(k => (laner[k]?.pct ?? 0) >= 100)
                   return (

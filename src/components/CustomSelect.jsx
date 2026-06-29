@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { ChevronDown } from 'lucide-react'
 
-export default function CustomSelect({ label, value, onChange, options }) {
+export default function CustomSelect({ label, value, onChange, options, width }) {
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
 
@@ -21,7 +21,7 @@ export default function CustomSelect({ label, value, onChange, options }) {
       {label && <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{label}</span>}
       <button onClick={() => setOpen(o => !o)}
         className="flex items-center justify-between gap-2 text-sm px-3 py-2 rounded-lg min-w-36"
-        style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}>
+        style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)', ...(width ? { width } : {}) }}>
         <span>{displayLabel}</span>
         <ChevronDown size={15} style={{ opacity: 0.5, flexShrink: 0 }} />
       </button>

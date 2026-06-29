@@ -8,7 +8,7 @@ import { fetchCompanyLiveData } from '../lib/sheets'
 import CompanyCard from '../components/CompanyCard'
 import { KPI_KEYS, KPI_LABELS, KPI_FORMAT, formatValue, pctBg, pctColor, AUDIT_TYPES, ACTIVE_COHORT_YEAR } from '../lib/constants'
 
-const LABS = ['Todas', 'Barcelona', 'Madrid', 'Málaga']
+const LABS = ['Todos los labs', 'Barcelona', 'Madrid', 'Málaga']
 
 async function loadAllData(companies) {
   const results = {}
@@ -34,20 +34,28 @@ async function loadAllData(companies) {
   return results
 }
 
+const GENERATION_TABS = [
+  { key: 'Todos', label: 'Todos' },
+  { key: '1º', label: '1º' },
+  { key: '2º', label: '2º' },
+  { key: '3º', label: '3º' },
+  { key: '4º', label: '4º' },
+  { key: 'Graduados', label: 'Graduados' },
+]
+
 export default function Overview() {
   const { companies, loading: companiesLoading, error } = useCompanies()
-  const [lab, setLab] = useState('Todas')
-  const [year, setYear] = useState('Todos')
+  const [lab, setLab] = useState('Todos los labs')
+  const [generation, setGeneration] = useState('Todos')
   const [kpiMap, setKpiMap] = useState({})
   const [auditMap, setAuditMap] = useState({})
   const [dataLoading, setDataLoading] = useState(false)
 
-  const years = ['Todos', ...new Set(companies.map(c => c.cohort_year || ACTIVE_COHORT_YEAR))]
-
   const filtered = companies.filter((c) => {
-    const matchesLab = lab === 'Todas' || c.lab === lab
-    const matchesYear = year === 'Todos' || (c.cohort_year || ACTIVE_COHORT_YEAR) === year
-    return matchesLab && matchesYear
+    const matchesLab = lab === 'Todos los labs' || c.lab === lab
+    const cohortYear = c.cohort_year || ACTIVE_COHORT_YEAR
+    const matchesGen = generation === 'Todos' || cohortYear === generation || (generation === 'Graduados' && c.graduado)
+    return matchesLab && matchesGen
   })
 
   useEffect(() => {
@@ -85,9 +93,25 @@ export default function Overview() {
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-8 space-y-8">
-      <div className="flex gap-3 flex-wrap">
-        <CustomSelect label="Año" value={year} onChange={setYear} options={years} />
-        <CustomSelect label="Lab" value={lab} onChange={setLab} options={LABS} />
+      {/* Generation tabs */}
+      <div className="flex items-center justify-between">
+        <div className="inline-flex rounded-xl p-1" style={{ background: 'var(--surface-raised)' }}>
+          {GENERATION_TABS.map(({ key, label }) => {
+            const active = generation === key
+            return (
+              <button key={key} onClick={() => setGeneration(key)}
+                className="px-5 py-2 rounded-lg text-sm transition-all"
+                style={{
+                  background: active ? 'var(--accent)' : 'transparent',
+                  color: active ? '#132741' : 'var(--text-secondary)',
+                  fontWeight: active ? 700 : 500,
+                }}>
+                {label}
+              </button>
+            )
+          })}
+        </div>
+        <CustomSelect value={lab} onChange={setLab} options={LABS} />
       </div>
 
       {/* Aggregate KPI strip */}
@@ -116,7 +140,7 @@ export default function Overview() {
       ) : dataLoading ? (
         <p className="text-center py-16 text-sm" style={{ color: 'var(--text-muted)' }}>Cargando datos...</p>
       ) : filtered.length === 0 ? (
-        <p className="text-center py-16 text-sm" style={{ color: 'var(--text-muted)' }}>No hay empresas. Ve a Admin → Inicializar BD.</p>
+        <p className="text-center py-16 text-sm" style={{ color: 'var(--text-muted)' }}>No hay empresas.</p>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {filtered.map((c) => (
