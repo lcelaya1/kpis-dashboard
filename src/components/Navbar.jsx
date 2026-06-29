@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom'
-import { Building2, ClipboardCheck, Settings, BarChart3 } from 'lucide-react'
+import { Building2, ClipboardCheck, Settings, BarChart3, LogOut } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
 
 const NAV = [
   { to: '/', icon: Building2, label: 'Companies' },
@@ -10,6 +11,7 @@ const NAV = [
 
 export default function Navbar() {
   const { pathname } = useLocation()
+  const { user, logout } = useAuth()
   return (
     <nav style={{ backgroundColor: 'var(--surface)', borderBottom: '1px solid var(--border)' }} className="sticky top-0 z-50">
       <div className="max-w-6xl mx-auto px-6 flex items-center gap-1 h-13">
@@ -34,6 +36,17 @@ export default function Navbar() {
               </Link>
             )
           })}
+        </div>
+        <div className="ml-auto flex items-center gap-3">
+          {user?.photoURL && (
+            <img src={user.photoURL} alt="" className="w-7 h-7 rounded-full" />
+          )}
+          <button onClick={logout} title="Cerrar sesión"
+            className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs transition-opacity hover:opacity-70"
+            style={{ color: 'var(--text-muted)' }}>
+            <LogOut size={14} />
+            Salir
+          </button>
         </div>
       </div>
     </nav>

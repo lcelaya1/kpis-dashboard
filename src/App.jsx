@@ -6,6 +6,8 @@ import Audits from './views/Audits'
 import Compare from './views/Compare'
 import Admin from './views/Admin'
 import Individual from './views/Individual'
+import Login from './views/Login'
+import { AuthProvider, useAuth } from './context/AuthContext'
 
 function DesktopOnly({ children }) {
   return (
@@ -25,22 +27,44 @@ function DesktopOnly({ children }) {
   )
 }
 
+function AppContent() {
+  const { user } = useAuth()
+
+  if (user === undefined) {
+    return (
+      <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg)' }}>
+        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Cargando...</p>
+      </div>
+    )
+  }
+
+  if (!user || !user.email?.endsWith('@teamlabs.es')) {
+    return <Login />
+  }
+
+  return (
+    <div className="min-h-screen" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
+      <Navbar />
+      <Routes>
+        <Route path="/" element={<Overview />} />
+        <Route path="/company/:id" element={<CompanyDetail />} />
+        <Route path="/individual" element={<Individual />} />
+        <Route path="/audits" element={<Audits />} />
+        <Route path="/compare" element={<Compare />} />
+        <Route path="/admin" element={<Admin />} />
+      </Routes>
+    </div>
+  )
+}
+
 export default function App() {
   return (
     <BrowserRouter>
-      <DesktopOnly>
-        <div className="min-h-screen" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
-          <Navbar />
-          <Routes>
-            <Route path="/" element={<Overview />} />
-            <Route path="/company/:id" element={<CompanyDetail />} />
-            <Route path="/individual" element={<Individual />} />
-            <Route path="/audits" element={<Audits />} />
-            <Route path="/compare" element={<Compare />} />
-            <Route path="/admin" element={<Admin />} />
-          </Routes>
-        </div>
-      </DesktopOnly>
+      <AuthProvider>
+        <DesktopOnly>
+          <AppContent />
+        </DesktopOnly>
+      </AuthProvider>
     </BrowserRouter>
   )
 }
