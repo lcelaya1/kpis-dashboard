@@ -333,6 +333,7 @@ function SnapshotSchedulesTab() {
   const [savingIds, setSavingIds] = useState(new Set())
   const [confirmDelete, setConfirmDelete] = useState(null)
   const [dirtyIds, setDirtyIds] = useState(new Set())
+  const [addModal, setAddModal] = useState(null) // null | { scheduledFor: string }
 
   useEffect(() => {
     setDrafts(schedules.map(s => ({
@@ -351,18 +352,22 @@ function SnapshotSchedulesTab() {
     setDirtyIds(current => new Set(current).add(id))
   }
 
-  async function addDraft() {
+  function openAddModal() {
     const now = new Date()
     const next = new Date(now.getTime() + 24 * 60 * 60 * 1000)
-    const meta = buildSnapshotMeta(next)
+    setAddModal({ scheduledFor: toLocalInputValue(next) })
+  }
+
+  async function confirmAdd() {
     const id = `snapshot_${Date.now()}`
-    const draft = { id, key: meta.key, label: meta.label, scheduledFor: toLocalInputValue(next) }
-    setDrafts(current => [...current, draft])
+    const meta = buildSnapshotMeta(addModal.scheduledFor)
     await saveSnapshotSchedule(id, {
       key: meta.key,
       label: meta.label,
-      scheduled_for: next,
+      scheduled_for: new Date(addModal.scheduledFor),
     })
+    setAddModal(null)
+    await reload()
   }
 
   async function saveDraft(draft) {
@@ -406,7 +411,7 @@ function SnapshotSchedulesTab() {
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-medium" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>{title}</h3>
-          {title === 'Programados' && <Btn onClick={addDraft}><Plus size={13} /> Añadir snapshot</Btn>}
+          {title === 'Programados' && <Btn onClick={openAddModal}><Plus size={13} /> Añadir snapshot</Btn>}
         </div>
         {items.length === 0 && (
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>No hay snapshots en esta sección.</p>
@@ -458,6 +463,32 @@ function SnapshotSchedulesTab() {
     <div className="space-y-6">
       {renderList('Programados', upcoming)}
       {renderList('Ya ocurridos', past)}
+
+      {addModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-6"
+          style={{ background: 'rgba(17, 24, 39, 0.45)' }}>
+          <div className="w-full max-w-sm rounded-2xl p-6 space-y-4"
+            style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: '0 20px 40px rgba(0,0,0,0.18)' }}>
+            <h3 className="text-lg" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>Nuevo snapshot</h3>
+            <div className="space-y-1">
+              <label className="text-xs" style={{ color: 'var(--text-muted)' }}>Nombre</label>
+              <Input value={buildSnapshotMeta(addModal.scheduledFor).label} onChange={() => {}} disabled className="opacity-70" />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs" style={{ color: 'var(--text-muted)' }}>Fecha y hora</label>
+              <Input
+                type="datetime-local"
+                value={addModal.scheduledFor}
+                onChange={e => setAddModal(m => ({ ...m, scheduledFor: e.target.value }))}
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <Btn variant="ghost" onClick={() => setAddModal(null)}>Cancelar</Btn>
+              <Btn onClick={confirmAdd}>Guardar</Btn>
+            </div>
+          </div>
+        </div>
+      )}
 
       {confirmDelete && (
         <div
