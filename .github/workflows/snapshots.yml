@@ -1,0 +1,16 @@
+name: Capture snapshots
+
+on:
+  schedule:
+    - cron: '0 * * * *'  # every hour
+  workflow_dispatch:       # allow manual trigger from GitHub UI
+
+jobs:
+  run-cron:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger snapshot cron
+        run: |
+          curl -s -X GET https://leinn-kpis-dashboard.vercel.app/api/cron/snapshots \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            --fail-with-body
