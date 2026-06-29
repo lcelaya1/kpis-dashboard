@@ -227,7 +227,7 @@ export default function Individual() {
     <div className="max-w-6xl mx-auto px-6 py-8">
       {/* Generation tabs + filters + view toggle */}
       <div className="flex items-center justify-between gap-3 mb-8">
-        <div className="inline-flex rounded-xl p-1" style={{ background: 'var(--surface-raised)' }}>
+        <div className="inline-flex rounded-xl p-1 items-center" style={{ background: 'var(--surface-raised)', height: '44px' }}>
           {GENERATION_TABS.map(({ key, label }) => {
             const active = generation === key
             return (
@@ -246,11 +246,11 @@ export default function Individual() {
         <div className="flex items-stretch gap-2">
           {viewMode === 'table' && (
             <>
-              <CustomSelect value={status} onChange={setStatus} options={['Todos los KPIs', 'KPIs Completados', 'KPIs Pendientes']} width="170px" />
-              <CustomSelect value={lab} onChange={setLab} options={LABS} width="150px" />
+              <CustomSelect value={status} onChange={setStatus} options={['Todos los KPIs', 'KPIs Completados', 'KPIs Pendientes']} width="170px" height="44px" />
+              <CustomSelect value={lab} onChange={setLab} options={LABS} width="150px" height="44px" />
             </>
           )}
-          <div className="flex rounded-lg overflow-hidden" style={{ border: '1px solid var(--border)', height: '36px' }}>
+          <div className="flex rounded-lg overflow-hidden" style={{ border: '1px solid var(--border)', height: '44px' }}>
             {[{ mode: 'group', Icon: LayoutList, title: 'Grupos' }, { mode: 'table', Icon: Table2, title: 'Tabla' }].map(({ mode, Icon, title }) => (
               <button key={mode} title={title} onClick={() => { setViewMode(mode); setLab('Todos los labs'); setStatus('Todos los KPIs') }}
                 className="px-3 flex items-center transition-colors"

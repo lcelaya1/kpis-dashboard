@@ -95,7 +95,7 @@ export default function Overview() {
     <div className="max-w-6xl mx-auto px-6 py-8 space-y-8">
       {/* Generation tabs */}
       <div className="flex items-center justify-between">
-        <div className="inline-flex rounded-xl p-1" style={{ background: 'var(--surface-raised)' }}>
+        <div className="inline-flex rounded-xl p-1 items-center" style={{ background: 'var(--surface-raised)', height: '44px' }}>
           {GENERATION_TABS.map(({ key, label }) => {
             const active = generation === key
             return (
@@ -111,7 +111,7 @@ export default function Overview() {
             )
           })}
         </div>
-        <CustomSelect value={lab} onChange={setLab} options={LABS} />
+        <CustomSelect value={lab} onChange={setLab} options={LABS} width="150px" height="44px" />
       </div>
 
       {/* Aggregate KPI strip */}

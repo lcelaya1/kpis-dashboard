@@ -7,20 +7,40 @@ import Compare from './views/Compare'
 import Admin from './views/Admin'
 import Individual from './views/Individual'
 
+function DesktopOnly({ children }) {
+  return (
+    <>
+      <div className="hidden md:block">{children}</div>
+      <div className="flex md:hidden min-h-screen flex-col items-center justify-center px-8 text-center gap-4"
+        style={{ background: 'var(--bg)', color: 'var(--text)' }}>
+        <span style={{ fontSize: '2.5rem' }}>🖥️</span>
+        <p className="text-lg font-semibold" style={{ fontFamily: 'Rubik, sans-serif', color: 'var(--text)' }}>
+          Solo disponible en escritorio
+        </p>
+        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+          Este panel está diseñado para pantallas grandes. Ábrelo desde un ordenador.
+        </p>
+      </div>
+    </>
+  )
+}
+
 export default function App() {
   return (
     <BrowserRouter>
-      <div className="min-h-screen" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
-        <Navbar />
-        <Routes>
-          <Route path="/" element={<Overview />} />
-          <Route path="/company/:id" element={<CompanyDetail />} />
-          <Route path="/individual" element={<Individual />} />
-          <Route path="/audits" element={<Audits />} />
-          <Route path="/compare" element={<Compare />} />
-          <Route path="/admin" element={<Admin />} />
-        </Routes>
-      </div>
+      <DesktopOnly>
+        <div className="min-h-screen" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
+          <Navbar />
+          <Routes>
+            <Route path="/" element={<Overview />} />
+            <Route path="/company/:id" element={<CompanyDetail />} />
+            <Route path="/individual" element={<Individual />} />
+            <Route path="/audits" element={<Audits />} />
+            <Route path="/compare" element={<Compare />} />
+            <Route path="/admin" element={<Admin />} />
+          </Routes>
+        </div>
+      </DesktopOnly>
     </BrowserRouter>
   )
 }
