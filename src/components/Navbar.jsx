@@ -42,7 +42,7 @@ export default function Navbar() {
             <img src={user.photoURL} alt="" className="w-8 h-8 rounded-full cursor-pointer" />
           )}
           <div className="absolute right-0 top-full pt-2 hidden group-hover:block z-50">
-            <div className="rounded-xl py-1 min-w-36"
+            <div className="rounded-xl pt-1 min-w-36 overflow-hidden"
               style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
               <div className="px-3 py-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
                 <p className="text-xs font-medium truncate" style={{ color: 'var(--text)' }}>{user?.displayName}</p>
