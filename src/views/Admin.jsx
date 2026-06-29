@@ -351,17 +351,18 @@ function SnapshotSchedulesTab() {
     setDirtyIds(current => new Set(current).add(id))
   }
 
-  function addDraft() {
+  async function addDraft() {
     const now = new Date()
     const next = new Date(now.getTime() + 24 * 60 * 60 * 1000)
     const meta = buildSnapshotMeta(next)
     const id = `snapshot_${Date.now()}`
-    setDrafts(current => [...current, {
-      id,
+    const draft = { id, key: meta.key, label: meta.label, scheduledFor: toLocalInputValue(next) }
+    setDrafts(current => [...current, draft])
+    await saveSnapshotSchedule(id, {
       key: meta.key,
       label: meta.label,
-      scheduledFor: toLocalInputValue(next),
-    }])
+      scheduled_for: next,
+    })
   }
 
   async function saveDraft(draft) {
