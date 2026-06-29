@@ -316,7 +316,7 @@ function KpiProgressBar({ completed, total }) {
   const pct = Math.round((completed / total) * 100)
   return (
     <div className="flex flex-col gap-1.5" style={{ minWidth: 120 }}>
-      <div className="rounded-full overflow-hidden" style={{ height: 6, background: 'var(--border)' }}>
+      <div className="rounded-full overflow-hidden" style={{ height: 6, background: 'rgb(226, 232, 240)' }}>
         <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: '#16a34a' }} />
       </div>
       <span className="text-xs font-medium" style={{ color: '#16a34a' }}>{completed}/{total}</span>
