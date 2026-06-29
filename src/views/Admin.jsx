@@ -21,7 +21,7 @@ const SNAPSHOT_TAG_STYLES = {
 }
 
 const inputCls = "text-sm px-3 py-2 rounded-lg w-full outline-none"
-const inputStyle = { background: 'var(--surface-raised)', border: '1px solid var(--border)', color: 'var(--text)' }
+const inputStyle = { background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }
 
 function Input({ value, onChange, onBlur, placeholder, type = 'text', className = '', disabled = false }) {
   return <input type={type} value={value} onChange={onChange} onBlur={onBlur} placeholder={placeholder} disabled={disabled}
