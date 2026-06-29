@@ -97,7 +97,7 @@ function SnapshotView({ companyId, snapshotLabel, company, scheduledAt, bajasCou
 
   if (!data) return (
     <div className="rounded-xl p-16 text-center space-y-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-      <p className="text-lg font-medium" style={{ color: 'var(--text-secondary)', fontFamily: 'Rubik, sans-serif' }}>Pendiente</p>
+      {isScheduledInFuture && <p className="text-lg font-medium" style={{ color: 'var(--text-secondary)', fontFamily: 'Rubik, sans-serif' }}>Pendiente</p>}
       {isScheduledInFuture ? (
         <>
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
@@ -119,7 +119,7 @@ function SnapshotView({ companyId, snapshotLabel, company, scheduledAt, bajasCou
             <svg className="animate-spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ color: 'var(--accent)' }}>
               <path d="M21 12a9 9 0 1 1-6.219-8.56" />
             </svg>
-            <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>Captura en proceso...</p>
+            <p className="text-lg font-medium" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>Captura en proceso...</p>
           </div>
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Los datos aparecerán aquí en unos minutos.</p>
         </div>
