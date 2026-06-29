@@ -49,7 +49,7 @@ export default function Navbar() {
                 <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>{user?.email}</p>
               </div>
               <button onClick={logout}
-                className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:opacity-70 transition-opacity"
+                className="w-full flex items-center gap-2 px-3 py-2 text-sm transition-colors hover:bg-[var(--surface-raised)]"
                 style={{ color: 'var(--text)' }}>
                 <LogOut size={14} />
                 Cerrar sesión
