@@ -159,8 +159,13 @@ export async function saveSnapshotSchedule(id, data) {
   }, { merge: true })
 }
 
-export async function deleteSnapshotSchedule(id) {
+export async function deleteSnapshotSchedule(id, snapshotKey) {
   await deleteDoc(doc(db, 'snapshot_schedules', id))
+  if (snapshotKey) {
+    const q = query(collection(db, 'kpi_snapshots'), where('snapshot_label', '==', snapshotKey))
+    const snap = await getDocs(q)
+    await Promise.all(snap.docs.map(d => deleteDoc(d.ref)))
+  }
 }
 
 // ─── Manual KPI Entries ───────────────────────────────────────────────────────

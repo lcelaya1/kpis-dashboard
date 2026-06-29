@@ -391,9 +391,9 @@ function SnapshotSchedulesTab() {
     })
   }
 
-  async function removeDraft(id) {
+  async function removeDraft(id, snapshotKey) {
     setSavingIds(current => new Set(current).add(id))
-    await deleteSnapshotSchedule(id)
+    await deleteSnapshotSchedule(id, snapshotKey)
     await reload()
     setSavingIds(current => {
       const next = new Set(current)
@@ -442,7 +442,7 @@ function SnapshotSchedulesTab() {
                 />
               </div>
               <button
-                onClick={() => setConfirmDelete({ id: draft.id, label: buildSnapshotMeta(draft.scheduledFor).label })}
+                onClick={() => setConfirmDelete({ id: draft.id, key: draft.key, label: buildSnapshotMeta(draft.scheduledFor).label })}
                 disabled={savingIds.has(draft.id)}
                 className="flex items-center justify-center w-9 h-9 rounded-lg disabled:opacity-40 hover:opacity-70"
                 style={{ background: 'var(--surface-raised)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}
@@ -509,9 +509,9 @@ function SnapshotSchedulesTab() {
               <Btn variant="ghost" onClick={() => setConfirmDelete(null)}>Cancelar</Btn>
               <button
                 onClick={async () => {
-                  const id = confirmDelete.id
+                  const { id, key } = confirmDelete
                   setConfirmDelete(null)
-                  await removeDraft(id)
+                  await removeDraft(id, key)
                 }}
                 className="text-sm px-4 py-2 rounded-lg hover:opacity-80"
                 style={{ background: '#991B1B', color: '#fff' }}
