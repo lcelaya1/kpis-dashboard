@@ -2288,32 +2288,7 @@ const TABS = [
 ]
 
 export default function Admin() {
-  const [authenticated, setAuthenticated] = useState(false)
-  const [password, setPassword] = useState('')
   const [activeTab, setActiveTab] = useState('companies')
-
-  if (!authenticated) {
-    return (
-      <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg)' }}>
-        <div className="rounded-2xl p-8 w-full max-w-sm space-y-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: '0 8px 24px rgba(0,0,0,0.06)' }}>
-          <div className="flex items-center gap-2 font-medium" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>
-            <Lock size={16} style={{ color: 'var(--text-secondary)' }} />
-            Acceso Admin
-          </div>
-          <input type="password" value={password} onChange={e => setPassword(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && password === ADMIN_PASSWORD && setAuthenticated(true)}
-            placeholder="Contraseña"
-            className="w-full text-sm px-3 py-2.5 rounded-xl outline-none"
-            style={{ background: 'var(--surface-raised)', border: '1px solid var(--border)', color: 'var(--text)' }} />
-          <button onClick={() => password === ADMIN_PASSWORD ? setAuthenticated(true) : alert('Contraseña incorrecta')}
-            className="w-full py-2.5 rounded-xl text-sm font-medium hover:opacity-80"
-            style={{ background: 'var(--text)', color: '#fff' }}>
-            Entrar
-          </button>
-        </div>
-      </div>
-    )
-  }
 
   return (
     <div className="max-w-4xl mx-auto px-6 py-8 space-y-6">
