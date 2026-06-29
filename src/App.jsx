@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import Navbar from './components/Navbar'
 import Overview from './views/Overview'
 import CompanyDetail from './views/CompanyDetail'
@@ -8,6 +8,8 @@ import Admin from './views/Admin'
 import Individual from './views/Individual'
 import Login from './views/Login'
 import { AuthProvider, useAuth } from './context/AuthContext'
+
+const ADMIN_EMAILS = ['operaciones@teamlabs.es', 'laura.celaya@teamlabs.es']
 
 function DesktopOnly({ children }) {
   return (
@@ -51,7 +53,7 @@ function AppContent() {
         <Route path="/individual" element={<Individual />} />
         <Route path="/audits" element={<Audits />} />
         <Route path="/compare" element={<Compare />} />
-        <Route path="/admin" element={<Admin />} />
+        <Route path="/admin" element={ADMIN_EMAILS.includes(user.email) ? <Admin /> : <Navigate to="/" replace />} />
       </Routes>
     </div>
   )
