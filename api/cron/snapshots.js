@@ -165,14 +165,12 @@ export default async function handler(req, res) {
   const db = getDb()
   const now = new Date()
 
-  // Find all due schedules
-  const schedulesSnap = await db.collection('snapshot_schedules')
-    .where('scheduled_for', '<=', now)
-    .get()
+  // Find all due schedules (filter client-side — scheduled_for is stored as string)
+  const schedulesSnap = await db.collection('snapshot_schedules').get()
 
   const due = schedulesSnap.docs
     .map(d => ({ id: d.id, ...d.data() }))
-    .filter(s => !s.completed_at)
+    .filter(s => !s.completed_at && new Date(s.scheduled_for) <= now)
 
   if (due.length === 0) {
     return res.json({ ok: true, captured: 0, message: 'No pending snapshots' })
