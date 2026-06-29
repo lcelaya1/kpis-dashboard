@@ -2294,15 +2294,14 @@ export default function Admin() {
     <div className="max-w-6xl mx-auto px-6 py-8 space-y-6">
       <h1 className="text-2xl" style={{ color: 'var(--text)', fontFamily: 'Rubik, sans-serif' }}>Administración</h1>
 
-      <div className="flex gap-0.5 p-1 rounded-xl w-fit" style={{ background: 'var(--surface-raised)', border: '1px solid var(--border)' }}>
+      <div className="inline-flex rounded-xl p-1" style={{ background: 'var(--surface-raised)', height: '44px' }}>
         {TABS.map(({ key, label }) => (
           <button key={key} onClick={() => setActiveTab(key)}
-            className="px-4 py-1.5 rounded-lg text-sm transition-colors"
+            className="px-5 py-2 rounded-lg text-sm transition-all"
             style={{
-              background: activeTab === key ? 'var(--surface)' : 'transparent',
-              color: activeTab === key ? 'var(--text)' : 'var(--text-muted)',
-              fontWeight: activeTab === key ? 500 : 400,
-              boxShadow: activeTab === key ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
+              background: activeTab === key ? 'var(--accent)' : 'transparent',
+              color: activeTab === key ? '#132741' : 'var(--text-secondary)',
+              fontWeight: activeTab === key ? 700 : 500,
             }}>
             {label}
           </button>
