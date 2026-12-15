@@ -51,9 +51,11 @@ async function fetchAuditsFromAirtable() {
     const period = roundToPeriodKey(fields['Ronda'])
     if (!company || !period) continue
     const entry = result[company] || (result[company] = { finanzas: {}, legal: {}, tech: {}, notes: {}, reports: { legal: {}, finanzas: {}, tech: {} } })
-    entry.legal[period]    = normalizeResult(fields['Legal'])
-    entry.finanzas[period] = normalizeResult(fields['Finanzas'])
-    entry.tech[period]     = normalizeResult(fields['Tech'])
+    // A row may only carry a report link (Informe + Tipo): don't let its empty
+    // result cells overwrite a result another row already set for this round.
+    for (const [key, field] of [['legal', 'Legal'], ['finanzas', 'Finanzas'], ['tech', 'Tech']]) {
+      if (fields[field] || !entry[key][period]) entry[key][period] = normalizeResult(fields[field])
+    }
     if (fields['Notas']) entry.notes[period] = fields['Notas']
     const TYPE_KEYS = { Legal: 'legal', Finanzas: 'finanzas', Tech: 'tech' }
     const reportType = TYPE_KEYS[fields['Tipo de auditoría']]
