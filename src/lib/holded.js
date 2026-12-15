@@ -20,6 +20,12 @@ export const HOLDED_SHEETS = {
   PRODOX: '1dsgvo3l_o0uQX8X8RGjbRZuD3q170_uD3xmHPRMyEbE',
 }
 
+// Teams whose Holded sheet can't be shared by link: their audit tab is pulled with
+// IMPORTRANGE into one tab per company of this link-shared "puente" sheet
+// (B1 = audit tab to read, data from A4). Update B1 there each audit round.
+export const HOLDED_BRIDGE_ID = '1CeHwL7K-6sIzw55eJvao0MNoTnVhasR0MlpJGkzW6V4'
+const BRIDGE_TABS = ['INTRA', 'KAN', 'KEIOS', 'NOVA']
+
 const BASE = 'https://sheets.googleapis.com/v4/spreadsheets'
 
 const MONTHS = {
@@ -83,6 +89,17 @@ export async function fetchHoldedTotals(companyName, apiKey) {
   if (hit && Date.now() - hit.at < 60_000) return hit.value
   let value = null
   try {
+    if (BRIDGE_TABS.includes(companyName.trim().toUpperCase())) {
+      const tab = companyName.trim().toUpperCase()
+      const res = await fetch(`${BASE}/${HOLDED_BRIDGE_ID}/values/${encodeURIComponent(`${tab}!A1:Z70`)}?key=${apiKey}`)
+      if (res.ok) {
+        const rows = (await res.json()).values || []
+        const totals = extractHoldedTotals(rows.slice(3))
+        if (totals) value = { ...totals, tab: rows[0]?.[1] || tab }
+      }
+      cache.set(id, { at: Date.now(), value })
+      return value
+    }
     const meta = await fetch(`${BASE}/${id}?fields=sheets.properties.title&key=${apiKey}`)
     if (meta.ok) {
       const names = ((await meta.json()).sheets || []).map(s => s.properties.title)
