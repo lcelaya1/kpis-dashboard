@@ -384,8 +384,8 @@ function AuditHeaderPills({ company }) {
     apto:         { background: '#DCFCE7', color: '#166534', border: '1px solid #86EFAC' },
     no_apto:      { background: '#FEE2E2', color: '#991B1B', border: '1px solid #FCA5A5' },
     apto_condicionado: { background: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D' },
-    no_realizada: { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)' },
-    pendiente:    { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)' },
+    no_realizada: { background: '#F3F4F6', color: '#6B7280', border: '1px solid #D1D5DB' },
+    pendiente:    { background: '#F3F4F6', color: '#6B7280', border: '1px solid #D1D5DB' },
   }
   const pillLabels = { legal: 'Legal', finanzas: 'Fiscal', tech: 'Tech' }
   const periods = [
