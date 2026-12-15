@@ -3,6 +3,7 @@
 // No service account, no serverless functions needed.
 import { getManualEntries } from './db'
 import { INDIVIDUAL_TARGETS } from './constants'
+import { fetchHoldedTotals } from './holded'
 
 // Recompute targets and pct for a KPI object using individual × leinner count
 function withTarget(kpiObj, key, lanerCount) {
@@ -528,7 +529,26 @@ function applyLanerNameMap(result, lanerNameMap) {
   return { company: companyWithBajas, laners, bajaLaners }
 }
 
+// Company facturación / beneficio come from the team's LEINN vs Holded sheet
+// (row "FACT/Bº LEINN") when it is readable; otherwise from the tracker.
 export async function fetchCompanyLiveData(company) {
+  const result = await fetchTrackerData(company)
+  if (!result?.company) return result
+  const holded = await fetchHoldedTotals(company.name, API_KEY)
+  if (!holded) return result
+  const n = result.laners?.length || 0
+  return {
+    ...result,
+    company: {
+      ...result.company,
+      facturacion: withTarget({ value: holded.facturacion }, 'facturacion', n),
+      beneficio:   withTarget({ value: holded.beneficio },   'beneficio',   n),
+    },
+    financialSource: { type: 'holded', tab: holded.tab, tracker: { facturacion: result.company.facturacion?.value, beneficio: result.company.beneficio?.value } },
+  }
+}
+
+async function fetchTrackerData(company) {
   const excluded = company.excluded_laners || []
   const monetaryExcluded = company.monetary_excluded_laners || []
   if (company.sheets_config?.length > 0) {

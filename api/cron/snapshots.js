@@ -1,5 +1,6 @@
 import { initializeApp, getApps, cert } from 'firebase-admin/app'
 import { getFirestore, FieldValue } from 'firebase-admin/firestore'
+import { fetchHoldedTotals } from '../../src/lib/holded.js'
 
 // ── Firebase Admin init ──────────────────────────────────────────────────────
 function getDb() {
@@ -144,13 +145,30 @@ async function parseGeneralSheet(spreadsheetId) {
   return { company, laners: laners.map(l => ({ name: l.name, ...applyIndividualTargets({ facturacion: l.facturacion, beneficio: l.beneficio, lps: l.lps, bps: l.bps, obvs: l.obvs }) })) }
 }
 
-async function fetchCompanyData(company) {
+async function fetchTrackerData(company) {
   try {
     if (company.sheets_config?.length > 0) return await parseMappedSheets(company.sheets_config)
     if (company.data_mode === 'auto' && company.spreadsheet_id) return await parseGeneralSheet(company.spreadsheet_id)
     return null
   } catch {
     return null
+  }
+}
+
+// Same rule as the app: company facturación / beneficio from the LEINN vs Holded sheet when readable.
+async function fetchCompanyData(company) {
+  const live = await fetchTrackerData(company)
+  if (!live?.company) return live
+  const holded = await fetchHoldedTotals(company.name, SHEETS_KEY)
+  if (!holded) return live
+  const n = live.laners?.length || 0
+  const kpi = (value, key) => {
+    const target = INDIVIDUAL_TARGETS[key] * n
+    return { value, target, pct: target > 0 ? Math.round((value / target) * 100) : 0 }
+  }
+  return {
+    ...live,
+    company: { ...live.company, facturacion: kpi(holded.facturacion, 'facturacion'), beneficio: kpi(holded.beneficio, 'beneficio') },
   }
 }
 
