@@ -51,18 +51,17 @@ async function fetchAuditsFromAirtable() {
     const period = roundToPeriodKey(fields['Ronda'])
     if (!company || !period) continue
     const entry = result[company] || (result[company] = { finanzas: {}, legal: {}, tech: {}, notes: {}, reports: { legal: {}, finanzas: {}, tech: {} } })
-    // A row may only carry a report link (Informe + Tipo): don't let its empty
-    // result cells overwrite a result another row already set for this round.
+    // Keep a result already set for this round if a duplicate row leaves it empty
     for (const [key, field] of [['legal', 'Legal'], ['finanzas', 'Finanzas'], ['tech', 'Tech']]) {
       if (fields[field] || !entry[key][period]) entry[key][period] = normalizeResult(fields[field])
     }
     if (fields['Notas']) entry.notes[period] = fields['Notas']
-    const TYPE_KEYS = { Legal: 'legal', Finanzas: 'finanzas', Tech: 'tech' }
-    const reportType = TYPE_KEYS[fields['Tipo de auditoría']]
-    if (fields['Informe'] && reportType) entry.reports[reportType][period] = fields['Informe']
-    if (fields['Informe Legal'])    entry.reports.legal[period]    = fields['Informe Legal']
-    if (fields['Informe Finanzas']) entry.reports.finanzas[period] = fields['Informe Finanzas']
-    if (fields['Informe Tech'])     entry.reports.tech[period]     = fields['Informe Tech']
+    const legalUrl    = fields['Informe Legal']
+    const finanzasUrl = fields['Informe Financiero'] || fields['Informe Finanzas']
+    const techUrl     = fields['Informe Tech']
+    if (legalUrl)    entry.reports.legal[period]    = legalUrl
+    if (finanzasUrl) entry.reports.finanzas[period] = finanzasUrl
+    if (techUrl)     entry.reports.tech[period]     = techUrl
   }
   return result
 }
