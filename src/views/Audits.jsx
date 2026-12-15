@@ -38,7 +38,7 @@ export default function Audits() {
   const [error, setError]           = useState(null)
   const [labFilter, setLabFilter]       = useState('Todas')
   const [resultFilter, setResultFilter] = useState('Todas')
-  const [selectedPeriods, setSelectedPeriods] = useState(['may_2026', 'dic_2026'])
+  const [selectedPeriods, setSelectedPeriods] = useState(['dic_2026'])
   const [periodOpen, setPeriodOpen] = useState(false)
   const [labOpen, setLabOpen] = useState(false)
   const [resultOpen, setResultOpen] = useState(false)
