@@ -14,9 +14,58 @@ function normalizeResult(raw) {
 let _cache = null
 const CACHE_TTL = 5 * 60 * 1000
 
+// Audits base in Airtable (one record per company × round). When configured,
+// it replaces the Google Sheet as the source of audit results.
+const AT_TOKEN       = import.meta.env.VITE_AIRTABLE_TOKEN
+const AT_AUDITS_BASE = import.meta.env.VITE_AIRTABLE_AUDITS_BASE_ID
+const AT_AUDITS_TABLE = import.meta.env.VITE_AIRTABLE_AUDITS_TABLE_ID
+
+const MONTHS = { ene: 'ene', feb: 'feb', mar: 'mar', abr: 'abr', may: 'may', jun: 'jun', jul: 'jul', ago: 'ago', sep: 'sep', oct: 'oct', nov: 'nov', dic: 'dic' }
+
+// "Dic 26" → "dic_2026"
+function roundToPeriodKey(ronda) {
+  const [m, y] = (ronda || '').trim().toLowerCase().split(/\s+/)
+  if (!MONTHS[m] || !y) return null
+  return `${m}_${y.length === 2 ? '20' + y : y}`
+}
+
+async function fetchAuditsFromAirtable() {
+  const records = []
+  let offset
+  do {
+    const params = 'pageSize=100' + (offset ? `&offset=${encodeURIComponent(offset)}` : '')
+    const res = await fetch(`https://api.airtable.com/v0/${AT_AUDITS_BASE}/${AT_AUDITS_TABLE}?${params}`, {
+      headers: { Authorization: `Bearer ${AT_TOKEN}` },
+    })
+    if (!res.ok) throw new Error(`Airtable error ${res.status}`)
+    const page = await res.json()
+    records.push(...page.records)
+    offset = page.offset
+  } while (offset)
+
+  const result = {}
+  for (const { fields } of records) {
+    const company = (fields['Empresa'] || '').trim().toLowerCase()
+    const period = roundToPeriodKey(fields['Ronda'])
+    if (!company || !period) continue
+    const entry = result[company] || (result[company] = { finanzas: {}, legal: {}, tech: {}, notes: {} })
+    entry.legal[period]    = normalizeResult(fields['Legal'])
+    entry.finanzas[period] = normalizeResult(fields['Finanzas'])
+    entry.tech[period]     = normalizeResult(fields['Tech'])
+    if (fields['Notas']) entry.notes[period] = fields['Notas']
+  }
+  return result
+}
+
 export async function fetchAuditSheetData(forceRefresh = false) {
   if (!forceRefresh && _cache && Date.now() - _cache.fetchedAt < CACHE_TTL) {
     return _cache.data
+  }
+
+  if (AT_TOKEN && AT_AUDITS_BASE && AT_AUDITS_TABLE) {
+    const data = await fetchAuditsFromAirtable()
+    _cache = { data, fetchedAt: Date.now() }
+    return data
   }
 
   const config = await getAuditSheetConfig()
