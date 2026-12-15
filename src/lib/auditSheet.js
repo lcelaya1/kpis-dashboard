@@ -55,6 +55,9 @@ async function fetchAuditsFromAirtable() {
     entry.finanzas[period] = normalizeResult(fields['Finanzas'])
     entry.tech[period]     = normalizeResult(fields['Tech'])
     if (fields['Notas']) entry.notes[period] = fields['Notas']
+    const TYPE_KEYS = { Legal: 'legal', Finanzas: 'finanzas', Tech: 'tech' }
+    const reportType = TYPE_KEYS[fields['Tipo de auditoría']]
+    if (fields['Informe'] && reportType) entry.reports[reportType][period] = fields['Informe']
     if (fields['Informe Legal'])    entry.reports.legal[period]    = fields['Informe Legal']
     if (fields['Informe Finanzas']) entry.reports.finanzas[period] = fields['Informe Finanzas']
     if (fields['Informe Tech'])     entry.reports.tech[period]     = fields['Informe Tech']
