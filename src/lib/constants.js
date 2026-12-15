@@ -56,7 +56,7 @@ export const KPI_FORMAT = {
   obvs: 'integer',
 }
 
-export const ACTIVE_COHORT_YEAR = '3º'
+export const ACTIVE_COHORT_YEAR = '4º'
 
 // Individual KPI targets (fixed per LEINNer)
 // Company target = individual target × number of LEINNers

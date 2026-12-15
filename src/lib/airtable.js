@@ -2,10 +2,10 @@ const TOKEN = import.meta.env.VITE_AIRTABLE_TOKEN
 const BASE  = import.meta.env.VITE_AIRTABLE_BASE_ID
 const TABLE = import.meta.env.VITE_AIRTABLE_TABLE_ID
 
-const STATUS_FIELD       = '👁️‍🗨️ IN 25/26...'
+const STATUS_FIELD       = '👁️‍🗨️ IN 26/27...'
 const COMPANY_FIELD      = 'NOMBRE TC'
 const COMPANY_ORIG_FIELD = 'TC EVAL COMP. (from NOMBRE TC ORIGEN)'
-const ACTIVE_YEAR        = '3º'
+const ACTIVE_YEAR        = '4º'
 
 async function fetchPage(offset) {
   const params = 'pageSize=100' + (offset ? `&offset=${encodeURIComponent(offset)}` : '')
@@ -66,7 +66,7 @@ export async function fetchAllLeiners() {
     .filter(l => l.fullName)
 }
 
-// Fetches all leiners for a company including bajas (any non-3º status that still has a company assigned)
+// Fetches all leiners for a company including bajas (any non-active status that still has a company assigned)
 export async function fetchAllLeinersWithBajas() {
   const records = await fetchAllPages()
 
