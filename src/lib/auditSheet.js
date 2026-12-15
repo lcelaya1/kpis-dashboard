@@ -45,7 +45,9 @@ async function fetchAuditsFromAirtable() {
 
   const result = {}
   for (const { fields } of records) {
-    const company = (fields['Empresa'] || '').trim().toLowerCase()
+    const linked = fields['TEAMCOMPANY (from Company)']
+    const rawName = fields['Empresa'] || (Array.isArray(linked) ? linked[0] : linked) || ''
+    const company = String(rawName).trim().toLowerCase()
     const period = roundToPeriodKey(fields['Ronda'])
     if (!company || !period) continue
     const entry = result[company] || (result[company] = { finanzas: {}, legal: {}, tech: {}, notes: {} })
