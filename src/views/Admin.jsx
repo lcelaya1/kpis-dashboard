@@ -1910,6 +1910,7 @@ function SheetConfigCard({ sheet, idx, onChange, onRemove, expanded, onToggle })
                     style={{ color: 'var(--text)' }}>
                     <option value="may">Mayo</option>
                     <option value="nov">Noviembre</option>
+                    <option value="dic">Diciembre</option>
                   </select>
                   <ChevronDown size={10} className="absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--text-muted)' }} />
                 </div>

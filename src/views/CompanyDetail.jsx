@@ -383,6 +383,7 @@ function AuditHeaderPills({ company }) {
   const styleMap = {
     apto:         { background: '#DCFCE7', color: '#166534', border: '1px solid #86EFAC' },
     no_apto:      { background: '#FEE2E2', color: '#991B1B', border: '1px solid #FCA5A5' },
+    apto_condicionado: { background: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D' },
     no_realizada: { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)' },
     pendiente:    { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)' },
   }
@@ -390,6 +391,7 @@ function AuditHeaderPills({ company }) {
   const periods = [
     { key: 'nov_2025', label: 'Nov 25' },
     { key: 'may_2026', label: 'May 26' },
+    { key: 'dic_2026', label: 'Dic 26' },
   ]
 
   if (!companyAudits) return (

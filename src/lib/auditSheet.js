@@ -4,6 +4,7 @@ import { getAuditSheetConfig } from './db'
 function normalizeResult(raw) {
   const v = (raw || '').trim().toLowerCase()
   if (v === 'apto') return 'apto'
+  if (v.startsWith('apto cond')) return 'apto_condicionado'
   if (v === 'no apto') return 'no_apto'
   if (v === 'auditoría no realizada' || v === 'auditoria no realizada') return 'no_realizada'
   if (!v) return 'pendiente'

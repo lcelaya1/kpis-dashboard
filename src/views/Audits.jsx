@@ -9,6 +9,7 @@ const PERIODS = [
   { key: 'may_2025', label: 'May 25' },
   { key: 'nov_2025', label: 'Nov 25' },
   { key: 'may_2026', label: 'May 26' },
+  { key: 'dic_2026', label: 'Dic 26' },
 ]
 const TYPES = [
   { key: 'legal',    label: 'Legal' },
@@ -18,11 +19,12 @@ const TYPES = [
 
 const RESULT_STYLES = {
   apto:         { background: '#ECFDF5', color: '#059669', border: '1px solid #A7F3D0', borderRadius: '8px' },
+  apto_condicionado: { background: '#FFFBEB', color: '#B45309', border: '1px solid #FDE68A', borderRadius: '8px' },
   no_apto:      { background: '#FEF2F2', color: '#DC2626', border: '1px solid #FECACA', borderRadius: '8px' },
   no_realizada: { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)', borderRadius: '8px' },
   pendiente:    { background: 'var(--surface-raised)', color: 'var(--text-muted)', border: '1px solid var(--border)', borderRadius: '8px' },
 }
-const RESULT_LABELS  = { apto: 'Apto', no_apto: 'No apto', no_realizada: 'Pendiente', pendiente: 'Pendiente' }
+const RESULT_LABELS  = { apto: 'Apto', apto_condicionado: 'Apto cond.', no_apto: 'No apto', no_realizada: 'Pendiente', pendiente: 'Pendiente' }
 
 const LAB_DOT = { Barcelona: '#2563eb', Madrid: '#ea580c', Málaga: '#059669' }
 const LAB_SHORT = { Barcelona: 'BCN', Madrid: 'MAD', Málaga: 'MLG' }
@@ -36,7 +38,7 @@ export default function Audits() {
   const [error, setError]           = useState(null)
   const [labFilter, setLabFilter]       = useState('Todas')
   const [resultFilter, setResultFilter] = useState('Todas')
-  const [selectedPeriods, setSelectedPeriods] = useState(['nov_2025', 'may_2026'])
+  const [selectedPeriods, setSelectedPeriods] = useState(['may_2026', 'dic_2026'])
   const [periodOpen, setPeriodOpen] = useState(false)
   const [labOpen, setLabOpen] = useState(false)
   const [resultOpen, setResultOpen] = useState(false)
