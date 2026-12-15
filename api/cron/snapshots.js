@@ -19,7 +19,7 @@ function getDb() {
 const SHEETS_BASE = 'https://sheets.googleapis.com/v4/spreadsheets'
 const SHEETS_KEY = process.env.GOOGLE_SHEETS_API_KEY || process.env.VITE_GOOGLE_SHEETS_API_KEY
 
-const INDIVIDUAL_TARGETS = { facturacion: 15000, beneficio: 7500, lps: 18, bps: 66, obvs: 150 }
+const INDIVIDUAL_TARGETS = { facturacion: 15000, beneficio: 6000, lps: 18, bps: 66, obvs: 150 }
 const KPI_KEYS = ['facturacion', 'beneficio', 'lps', 'bps', 'obvs']
 
 function parseSpanishNumber(str) {

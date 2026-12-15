@@ -62,7 +62,7 @@ export const ACTIVE_COHORT_YEAR = '3º'
 // Company target = individual target × number of LEINNers
 export const INDIVIDUAL_TARGETS = {
   facturacion: 15000,
-  beneficio: 7500,
+  beneficio: 6000,
   bps: 66,
   lps: 18,
   obvs: 150,
