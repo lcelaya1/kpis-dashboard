@@ -40,7 +40,13 @@ function parseNumber(str) {
 
 // "AUDIT DIC 26", "AUDIT DICIEMBRE 2026", "Audit Mayo25", " AUDIT NOV 2025." → sortable number
 function auditTabDate(name) {
-  const m = name.toLowerCase().match(/audit\w*\s*([a-zñ]{3})[a-zñ]*\.?\s*(\d{2,4})/)
+  // "AUDIT 02/12/2026"
+  const num = name.match(/audit\S*\s*\d{1,2}\/(\d{1,2})\/(\d{2,4})/i)
+  if (num) {
+    const year = num[2].length === 2 ? 2000 + Number(num[2]) : Number(num[2])
+    return year * 100 + Number(num[1])
+  }
+  const m = name.toLowerCase().match(/audit\S*\s*([a-zñ]{3})[a-zñ]*\.?\s*(\d{2,4})/)
   if (!m || !MONTHS[m[1]]) return null
   const year = m[2].length === 2 ? 2000 + Number(m[2]) : Number(m[2])
   return year * 100 + MONTHS[m[1]]
