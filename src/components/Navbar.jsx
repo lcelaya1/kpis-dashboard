@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 
 const NAV = [
   { to: '/', icon: Building2, label: 'Companies' },
-  { to: '/individual', icon: BarChart3, label: 'Individual' },
+  { to: '/individual', icon: BarChart3, label: 'Individual', adminOnly: true },
   { to: '/audits', icon: ClipboardCheck, label: 'Auditorías' },
   { to: '/admin', icon: Settings, label: 'Admin', adminOnly: true },
 ]

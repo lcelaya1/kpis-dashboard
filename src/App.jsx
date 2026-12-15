@@ -50,7 +50,7 @@ function AppContent() {
       <Routes>
         <Route path="/" element={<Overview />} />
         <Route path="/company/:id" element={<CompanyDetail />} />
-        <Route path="/individual" element={<Individual />} />
+        <Route path="/individual" element={ADMIN_EMAILS.includes(user.email) ? <Individual /> : <Navigate to="/" replace />} />
         <Route path="/audits" element={<Audits />} />
         <Route path="/compare" element={<Compare />} />
         <Route path="/admin" element={ADMIN_EMAILS.includes(user.email) ? <Admin /> : <Navigate to="/" replace />} />
