@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Download, RefreshCw, ChevronDown, Check } from 'lucide-react'
 import { useCompanies } from '../hooks/useCompanies'
-import { fetchAuditSheetData, getCompanyAudits } from '../lib/auditSheet'
+import { fetchAuditSheetData, getCompanyAudits, auditReportUrl } from '../lib/auditSheet'
 import { getDriveLinks } from '../lib/db'
 import { findDriveLink } from '../lib/drive'
 
@@ -261,7 +261,7 @@ export default function Audits() {
                   TYPES.map((t, ti) => {
                     const r = getResult(c, t.key, p.key)
                     const s = RESULT_STYLES[r]
-                    const driveUrl = findDriveLink(driveLinks, c.name, t.key, p.key)
+                    const driveUrl = (auditReportUrl(sheetData, c.name, t.key, p.key) || findDriveLink(driveLinks, c.name, t.key, p.key))
                     return (
                       <td key={`${p.key}-${t.key}`} className="px-2 py-2 text-center"
                         style={{ borderRight: (ti === TYPES.length - 1 && pi < visiblePeriods.length - 1) ? '1px solid var(--border)' : 'none' }}>

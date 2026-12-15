@@ -7,7 +7,7 @@ import { useLiveData, useSnapshot } from '../hooks/useLiveData'
 import { upsertSnapshot, setSnapshotLocked, getDriveLinks } from '../lib/db'
 import { fetchCompanyLiveData } from '../lib/sheets'
 import { fetchAllLeinersWithBajas } from '../lib/airtable'
-import { fetchAuditSheetData, getCompanyAudits } from '../lib/auditSheet'
+import { fetchAuditSheetData, getCompanyAudits, auditReportUrl } from '../lib/auditSheet'
 import { findDriveLink } from '../lib/drive'
 import KpiCard from '../components/KpiCard'
 import { KPI_KEYS, KPI_LABELS, KPI_FORMAT, ACTIVE_COHORT_YEAR, pctColor, formatValue } from '../lib/constants'
@@ -407,7 +407,7 @@ function AuditHeaderPills({ company }) {
           <div className="flex gap-1.5">
             {Object.entries(pillLabels).map(([typeKey, label]) => {
               const result = companyAudits[typeKey]?.[period.key] || 'pendiente'
-              const url = findDriveLink(driveLinks, company?.name || '', typeKey, period.key)
+              const url = (auditReportUrl(sheetData, company?.name || '', typeKey, period.key) || findDriveLink(driveLinks, company?.name || '', typeKey, period.key))
               const pill = (
                 <div className="flex items-center justify-center rounded-lg font-medium text-xs px-2 py-1.5"
                   style={{ ...styleMap[result], cursor: url ? 'pointer' : 'default' }}>
@@ -510,7 +510,7 @@ function AuditSection({ company }) {
                 {AUDIT_SHEET_PERIODS.map(period => {
                   const result = companyAudits[type.key]?.[period.key] || 'pendiente'
                   const s = RESULT_STYLE[result] || RESULT_STYLE.pendiente
-                  const url = findDriveLink(driveLinks, company?.name || '', type.key, period.key)
+                  const url = (auditReportUrl(sheetData, company?.name || '', type.key, period.key) || findDriveLink(driveLinks, company?.name || '', type.key, period.key))
                   const badge = (
                     <span className="inline-block text-xs px-2.5 py-1 rounded-full font-medium"
                       style={{ background: s.bg, color: s.color, border: `1px solid ${s.border}`, cursor: url ? 'pointer' : 'default' }}>

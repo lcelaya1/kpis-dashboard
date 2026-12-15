@@ -50,11 +50,14 @@ async function fetchAuditsFromAirtable() {
     const company = String(rawName).trim().toLowerCase()
     const period = roundToPeriodKey(fields['Ronda'])
     if (!company || !period) continue
-    const entry = result[company] || (result[company] = { finanzas: {}, legal: {}, tech: {}, notes: {} })
+    const entry = result[company] || (result[company] = { finanzas: {}, legal: {}, tech: {}, notes: {}, reports: { legal: {}, finanzas: {}, tech: {} } })
     entry.legal[period]    = normalizeResult(fields['Legal'])
     entry.finanzas[period] = normalizeResult(fields['Finanzas'])
     entry.tech[period]     = normalizeResult(fields['Tech'])
     if (fields['Notas']) entry.notes[period] = fields['Notas']
+    if (fields['Informe Legal'])    entry.reports.legal[period]    = fields['Informe Legal']
+    if (fields['Informe Finanzas']) entry.reports.finanzas[period] = fields['Informe Finanzas']
+    if (fields['Informe Tech'])     entry.reports.tech[period]     = fields['Informe Tech']
   }
   return result
 }
@@ -130,4 +133,9 @@ export function latestAuditPeriod(companyData) {
   }
   const score = k => { const [m, y] = k.split('_'); return Number(y) * 100 + (MONTH_ORDER[m] || 0) }
   return [...keys].sort((a, b) => score(b) - score(a))[0] || null
+}
+
+// Report link stored in Airtable (Informe Legal/Finanzas/Tech), if any.
+export function auditReportUrl(sheetData, companyName, type, period) {
+  return getCompanyAudits(sheetData, companyName)?.reports?.[type]?.[period] || null
 }
