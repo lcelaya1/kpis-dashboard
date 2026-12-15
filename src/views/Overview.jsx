@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import CustomSelect from '../components/CustomSelect'
 import { getSnapshot, upsertSnapshot } from '../lib/db'
-import { fetchAuditSheetData } from '../lib/auditSheet'
+import { fetchAuditSheetData, latestAuditPeriod } from '../lib/auditSheet'
 import { useCompanies } from '../hooks/useCompanies'
 import { fetchCompanyLiveData } from '../lib/sheets'
 import CompanyCard from '../components/CompanyCard'
@@ -68,9 +68,10 @@ export default function Overview() {
       for (const c of companies) {
         const key = c.name.trim().toLowerCase()
         const data = sheetData[key]
+        const period = latestAuditPeriod(data)
         m[c.id] = ['financiera', 'legal', 'tecnologica'].map(type => ({
           audit_type: type,
-          result: data?.[SHEET_KEY[type]]?.may_2026 || 'pendiente',
+          result: (period && data?.[SHEET_KEY[type]]?.[period]) || 'pendiente',
         }))
       }
       setAuditMap(m)

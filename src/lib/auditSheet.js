@@ -118,3 +118,16 @@ export function getCompanyAudits(sheetData, companyName) {
   const key = companyName.trim().toLowerCase()
   return sheetData[key] || null
 }
+
+const MONTH_ORDER = { ene: 1, feb: 2, mar: 3, abr: 4, may: 5, jun: 6, jul: 7, ago: 8, sep: 9, oct: 10, nov: 11, dic: 12 }
+
+// Most recent round ("dic_2026" > "may_2026" …) with any result for this company.
+export function latestAuditPeriod(companyData) {
+  if (!companyData) return null
+  const keys = new Set()
+  for (const type of ['finanzas', 'legal', 'tech']) {
+    for (const [k, v] of Object.entries(companyData[type] || {})) if (v) keys.add(k)
+  }
+  const score = k => { const [m, y] = k.split('_'); return Number(y) * 100 + (MONTH_ORDER[m] || 0) }
+  return [...keys].sort((a, b) => score(b) - score(a))[0] || null
+}
