@@ -389,7 +389,6 @@ function AuditHeaderPills({ company }) {
   }
   const pillLabels = { legal: 'Legal', finanzas: 'Fiscal', tech: 'Tech' }
   const periods = [
-    { key: 'nov_2025', label: 'Nov 25' },
     { key: 'may_2026', label: 'May 26' },
     { key: 'dic_2026', label: 'Dic 26' },
   ]
