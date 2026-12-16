@@ -22,8 +22,12 @@ const AT_AUDITS_TABLE = import.meta.env.VITE_AIRTABLE_AUDITS_TABLE_ID
 
 const MONTHS = { ene: 'ene', feb: 'feb', mar: 'mar', abr: 'abr', may: 'may', jun: 'jun', jul: 'jul', ago: 'ago', sep: 'sep', oct: 'oct', nov: 'nov', dic: 'dic' }
 
-// "Dic 26" → "dic_2026"
+const MONTH_BY_NUM = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
+
+// "2026-12-01" (Airtable date) or "Dic 26" → "dic_2026"
 function roundToPeriodKey(ronda) {
+  const iso = /^(\d{4})-(\d{2})-\d{2}/.exec((ronda || '').trim())
+  if (iso) return `${MONTH_BY_NUM[Number(iso[2]) - 1]}_${iso[1]}`
   const [m, y] = (ronda || '').trim().toLowerCase().split(/\s+/)
   if (!MONTHS[m] || !y) return null
   return `${m}_${y.length === 2 ? '20' + y : y}`
