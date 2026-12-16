@@ -92,7 +92,7 @@ export default function Audits() {
     TYPES.every(t => PERIODS.filter(p => !p.historic).every(p => getResult(c, t.key, p.key) === 'apto'))
   ).length
   const totalNoApto = companies.filter(c =>
-    TYPES.some(t => PERIODS.some(p => getResult(c, t.key, p.key) === 'no_apto'))
+    TYPES.some(t => PERIODS.filter(p => !p.historic).some(p => getResult(c, t.key, p.key) === 'no_apto'))
   ).length
 
   // Visible periods
