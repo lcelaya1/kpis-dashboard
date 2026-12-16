@@ -6,6 +6,9 @@ import { getDriveLinks } from '../lib/db'
 import { findDriveLink } from '../lib/drive'
 
 const PERIODS = [
+  { key: 'nov_2023', label: 'Nov 23', historic: true },
+  { key: 'may_2024', label: 'May 24', historic: true },
+  { key: 'nov_2024', label: 'Nov 24', historic: true },
   { key: 'may_2025', label: 'May 25' },
   { key: 'nov_2025', label: 'Nov 25' },
   { key: 'may_2026', label: 'May 26' },
@@ -23,8 +26,9 @@ const RESULT_STYLES = {
   no_apto:      { background: '#FEF2F2', color: '#DC2626', border: '1px solid #FECACA', borderRadius: '8px' },
   no_realizada: { background: '#F3F4F6', color: '#6B7280', border: '1px solid #D1D5DB', borderRadius: '8px' },
   pendiente:    { background: '#F3F4F6', color: '#6B7280', border: '1px solid #D1D5DB', borderRadius: '8px' },
+  sin_dato:     { background: 'transparent', color: '#9CA3AF', border: '1px dashed #D1D5DB', borderRadius: '8px' },
 }
-const RESULT_LABELS  = { apto: 'Apto', apto_condicionado: 'Apto cond.', no_apto: 'No apto', no_realizada: 'Pendiente', pendiente: 'Pendiente' }
+const RESULT_LABELS  = { apto: 'Apto', apto_condicionado: 'Apto cond.', no_apto: 'No apto', no_realizada: 'Pendiente', pendiente: 'Pendiente', sin_dato: 'Sin dato' }
 
 const LAB_DOT = { Barcelona: '#2563eb', Madrid: '#ea580c', Málaga: '#059669' }
 const LAB_SHORT = { Barcelona: 'BCN', Madrid: 'MAD', Málaga: 'MLG' }
@@ -78,12 +82,14 @@ export default function Audits() {
   // Helper: get result for a company/type/period
   function getResult(company, typeKey, periodKey) {
     const audits = getCompanyAudits(sheetData, company.name)
-    return audits?.[typeKey]?.[periodKey] || 'pendiente'
+    const r = audits?.[typeKey]?.[periodKey]
+    if (r && r !== 'pendiente') return r
+    return PERIODS.find(p => p.key === periodKey)?.historic ? 'sin_dato' : 'pendiente'
   }
 
   // Stats
   const totalApto = companies.filter(c =>
-    TYPES.every(t => PERIODS.every(p => getResult(c, t.key, p.key) === 'apto'))
+    TYPES.every(t => PERIODS.filter(p => !p.historic).every(p => getResult(c, t.key, p.key) === 'apto'))
   ).length
   const totalNoApto = companies.filter(c =>
     TYPES.some(t => PERIODS.some(p => getResult(c, t.key, p.key) === 'no_apto'))
